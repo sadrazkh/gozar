@@ -1,0 +1,10 @@
+/data/
+/dist/
+/gozar
+*.exe
+*.db
+*.db-*
+*.mmdb
+*.pem
+*.key
+.env

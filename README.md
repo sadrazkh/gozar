@@ -1,0 +1,117 @@
+# Gozar
+
+**English** · [فارسی](README.fa.md)
+
+Run your own small CDN on one server. People point their domain at your IP, you carry their traffic to their real server, and a panel tells you who used how much.
+
+The part most reverse proxies lack: Gozar has its own DNS server that answers **by country**. Visitors who benefit from your server go through it. Everybody else gets the origin's address and never costs you a byte.
+
+```
+                        ┌─ visitor in Iran ────►  your server  ────►  origin
+  example.com  ──DNS──►─┤
+                        └─ visitor elsewhere ──────────────────────►  origin
+```
+
+One binary, one SQLite file, no other services. The panel is in Persian and English, light and dark, and works on a phone.
+
+![The panel's overview: which countries pass through the server and which go straight to the origin](docs/images/panel-en.jpg)
+
+## What it does
+
+- **Reverse proxy** for HTTP/1.1, HTTP/2 and WebSocket, several origins per domain with health checks and failover
+- **Geo-aware DNS**: only the countries you choose, or everybody but them, go through the edge
+- **Automatic HTTPS** with Let's Encrypt, or your own certificate
+- **Quotas per domain**: daily, monthly, 30-day or one-off, counted live. When one runs out: send visitors to the origin, stop, or slow down
+- **Expiry dates**, a speed limit, requests per IP, connection limits, blocked countries and networks
+- **Edge cache** for static files
+- **Statistics**: traffic, countries, status codes, live requests, and how many visitors bypassed your server
+- **Usage page** you can share with each customer, without an account
+- **Alerts** by webhook or Telegram
+
+## Three ways to connect a domain
+
+| | What the customer enters | Countries can be split | Good for |
+|---|---|---|---|
+| **A record** | `A → your IP` | No, everybody comes to you | The quickest start |
+| **CNAME** | `CNAME → abc123.cdn.example.com` | Yes | Subdomains such as `www` or `app` |
+| **NS** | Your two name servers at the registrar | Yes | Whole domains, `example.com` included |
+
+This is how DNS works, not a limit of Gozar: an A record is one fixed answer for the whole world. To answer differently per country, the question has to reach your DNS server, which takes a CNAME or NS record.
+
+## Install
+
+You need a Linux server (x86-64 or ARM64, systemd) with a public IP and these ports free and open: `80`, `443`, `8443` (TCP) and `53` (UDP and TCP).
+
+```bash
+curl -fsSLO https://github.com/sadrazkh/gozar/releases/latest/download/install.sh
+sudo bash install.sh
+```
+
+No access to GitHub from the server? Download `gozar-linux-amd64` and `install.sh` from the [releases](https://github.com/sadrazkh/gozar/releases) on another machine, copy both over, and run `sudo bash install.sh ./gozar-linux-amd64`.
+
+The installer prints the panel address and a password, once. To upgrade, run it again.
+
+## First steps
+
+1. Open `https://YOUR-IP:8443`. The browser warns about the certificate until you set a panel hostname.
+2. **Settings → Server and DNS**: enter the server's public IP. This is all the A-record method needs.
+3. For CNAME and NS, pick an **edge zone** on a domain you own, for example `cdn.example.com`, and create these records where that domain's DNS is hosted:
+
+   | Name | Type | Value |
+   |---|---|---|
+   | `ns1.cdn.example.com` | A | your IP |
+   | `ns2.cdn.example.com` | A | your IP |
+   | `cdn.example.com` | NS | `ns1.cdn.example.com` |
+   | `cdn.example.com` | NS | `ns2.cdn.example.com` |
+
+4. Add a domain. The panel shows exactly what the customer has to enter and checks it for you.
+
+For NS customers, some registrars want the name servers registered as host objects with their IP before they accept them.
+
+## Good to know
+
+- **Your server carries every byte twice**, in from the origin and out to the visitor. The panel counts the visitor side. Check how your provider bills.
+- **Country detection follows the visitor's DNS resolver.** Many resolvers pass on part of the visitor's address, which makes it exact. Others, Cloudflare's 1.1.1.1 among them, do not, so a few visitors are sent the wrong way. The site works for them either way.
+- **Moving visitors takes a moment.** DNS answers are cached for about a minute, so after a quota runs out Gozar keeps serving latecomers for 10 minutes instead of cutting them off. With an A record there is no DNS to move anybody: set a *direct hostname* and they are redirected there, otherwise they see a notice.
+- **The origin needs its own valid certificate** when visitors can reach it directly.
+- **Certificates and geo DNS**: Let's Encrypt checks domains from several countries. While it does, Gozar briefly answers everybody with its own address, then goes back to your rules.
+- **One server is one point of failure.** If it goes down, so do the domains behind it, including their DNS in CNAME and NS mode. Keep backups (Settings → Backup).
+- Use it for domains whose owners have asked you to. Gozar only serves hostnames you add; it cannot be used as an open proxy or open resolver.
+
+## Operating it
+
+```bash
+systemctl status gozar                 # is it running?
+journalctl -u gozar -f                 # logs
+sudo runuser -u gozar -- env GOZAR_DATA=/var/lib/gozar gozar admin    # new admin password
+sudo bash install.sh uninstall         # remove, keeps the data
+```
+
+Everything lives in `/var/lib/gozar`. To restore a backup, stop the service, put the file there as `gozar.db` (owner `gozar`), delete `gozar.db-wal` and `gozar.db-shm`, and start it again.
+
+Ports and paths can be changed in `/etc/gozar.env`; run `gozar help` for the variables. To keep the panel off the internet, set `GOZAR_PANEL=127.0.0.1:8443` and use an SSH tunnel.
+
+## Development
+
+Go is the only requirement. The panel is plain JavaScript, there is no build step.
+
+```bash
+go test ./...
+go build -o gozar ./cmd/gozar
+export GOZAR_DATA=./data GOZAR_HTTP=:8080 GOZAR_HTTPS=:8444 GOZAR_DNS=127.0.0.1:5353
+./gozar admin && ./gozar serve
+```
+
+| Path | |
+|---|---|
+| `internal/engine` | Compiled configuration, the edge/direct decision, counters |
+| `internal/dnsd`, `internal/geo` | DNS server, country lookup |
+| `internal/edge`, `internal/cache` | Reverse proxy, limits, cache |
+| `internal/certs`, `internal/checker` | Certificates, DNS and origin checks |
+| `internal/api`, `web/static` | [Panel API](docs/API.md), panel |
+
+## Licence
+
+[AGPL-3.0](LICENSE). If you run a modified version as a service, you have to offer its users the source.
+
+The panel includes the [Vazirmatn](https://github.com/rastikerdar/vazirmatn) font (OFL 1.1). Country data is downloaded at run time from [DB-IP](https://db-ip.com) (CC BY 4.0).

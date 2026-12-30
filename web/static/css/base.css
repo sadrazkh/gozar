@@ -1,0 +1,178 @@
+/* Tokens, reset and typography. Turquoise (--edge) only ever means "through
+   the edge", saffron (--direct) only ever means "straight to the origin". */
+
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/fonts/Vazirmatn-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  --bg: #f3f5f6;
+  --surface: #ffffff;
+  --surface-2: #f8fafa;
+  --sunken: #e9edee;
+  --hover: #eef2f3;
+  --line: #dfe5e7;
+  --line-strong: #bfc9cd;
+  --ink: #141d21;
+  --ink-2: #43525a;
+  --ink-3: #5b6a72;
+  --on-ink: #ffffff;
+
+  --edge: #009097;
+  --edge-soft: #d5eeee;
+  --edge-line: #9fd3d5;
+  --edge-ink: #00636a;
+  --direct: #c98200;
+  --direct-soft: #f8ebcd;
+  --direct-line: #e6c484;
+  --direct-ink: #7a4d00;
+
+  --good: #2d7735;
+  --good-soft: #e4f1e3;
+  --warn: #b2470e;
+  --warn-soft: #fbe9df;
+  --bad: #b3261e;
+  --bad-soft: #fae5e3;
+  --focus: #2c5fd3;
+
+  --scrim: rgb(14 22 26 / 48%);
+  --lift: 0 1px 2px rgb(20 29 33 / 6%), 0 12px 32px -8px rgb(20 29 33 / 22%);
+
+  --r-s: 6px;
+  --r-m: 8px;
+  --r-l: 12px;
+  --font: "Vazirmatn", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --ease: cubic-bezier(.2, .7, .3, 1);
+  --control: 36px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0f1416;
+  --surface: #161c1f;
+  --surface-2: #1a2225;
+  --sunken: #0b0f11;
+  --hover: #1f282c;
+  --line: #273135;
+  --line-strong: #445157;
+  --ink: #e9eeef;
+  --ink-2: #b1bdc1;
+  --ink-3: #8f9da3;
+  --on-ink: #11181b;
+
+  --edge: #23a9a9;
+  --edge-soft: #11383a;
+  --edge-line: #1f6365;
+  --edge-ink: #74d5d2;
+  --direct: #ce8c1c;
+  --direct-soft: #38290c;
+  --direct-line: #75541a;
+  --direct-ink: #efc06a;
+
+  --good: #6fbf73;
+  --good-soft: #17301b;
+  --warn: #f0905a;
+  --warn-soft: #3a2015;
+  --bad: #f2837a;
+  --bad-soft: #3b1a18;
+  --focus: #8fb1ff;
+
+  --scrim: rgb(3 6 7 / 64%);
+  --lift: 0 1px 2px rgb(0 0 0 / 40%), 0 16px 40px -8px rgb(0 0 0 / 60%);
+}
+
+@media (pointer: coarse) {
+  :root { --control: 44px; }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  scrollbar-gutter: stable;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 14px/1.55 var(--font);
+  min-block-size: 100dvh;
+}
+
+/* Persian letters are taller and join: they need more leading and never tracking. */
+:lang(fa) body, body:lang(fa) { line-height: 1.75; }
+
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure, fieldset, pre { margin: 0; padding: 0; }
+h1, h2, h3, h4 { font-weight: 700; line-height: 1.35; text-wrap: balance; }
+:lang(fa) :is(h1, h2, h3, h4) { line-height: 1.55; }
+h1 { font-size: 24px; }
+h2 { font-size: 16px; }
+h3 { font-size: 14px; }
+ul, ol { list-style: none; }
+fieldset { border: 0; min-inline-size: 0; }
+legend { padding: 0; }
+p { text-wrap: pretty; }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+svg { display: block; flex: none; }
+a { color: inherit; text-decoration-color: var(--line-strong); text-underline-offset: .28em; }
+a:hover { text-decoration-color: currentcolor; }
+table { border-collapse: collapse; inline-size: 100%; }
+[hidden] { display: none !important; }
+
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+::selection { background: var(--ink); color: var(--on-ink); }
+
+/* Technical tokens: always left to right, always Latin digits. */
+.ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-family: var(--mono);
+  font-size: .93em;
+  font-variant-ligatures: none;
+}
+.ltr.sans { font-family: var(--font); font-size: 1em; }
+.num { font-variant-numeric: tabular-nums; }
+.dim { color: var(--ink-2); }
+.dimmer { color: var(--ink-3); }
+.small { font-size: 12.5px; }
+.strong { font-weight: 600; }
+.nowrap { white-space: nowrap; }
+.break { overflow-wrap: anywhere; }
+
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Arrows and chevrons follow the reading direction. */
+[dir="rtl"] .icon.flip { transform: scaleX(-1); }
+
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
