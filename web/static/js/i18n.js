@@ -58,6 +58,8 @@ export function t(key, params, { raw = false, as = lang } = {}) {
   });
 }
 
+/** The product's own name is written in the reader's script, an owner's choice never changes. */
+export const brand = (name) => !name || name === 'Gozar' ? t('app.name') : name;
 export const has = (key) => dicts[lang][key] !== undefined;
 
 /** Like t, but parameters are nodes and the result is an array for h(). */

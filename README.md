@@ -1,6 +1,16 @@
+<div align="center">
+
+<img src="web/static/favicon.svg" width="72" alt="">
+
 # Gozar
 
 **English** · [فارسی](README.fa.md)
+
+[![CI](https://github.com/sadrazkh/gozar/actions/workflows/ci.yml/badge.svg)](https://github.com/sadrazkh/gozar/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/sadrazkh/gozar?color=008f94)](https://github.com/sadrazkh/gozar/releases/latest)
+[![Licence](https://img.shields.io/badge/licence-AGPL--3.0-b7791f)](LICENSE)
+
+</div>
 
 Run your own small CDN on one server. People point their domain at your IP, you carry their traffic to their real server, and a panel tells you who used how much.
 
@@ -15,6 +25,8 @@ The part most reverse proxies lack: Gozar has its own DNS server that answers **
 One binary, one SQLite file, no other services. The panel is in Persian and English, light and dark, and works on a phone.
 
 ![The panel's overview: which countries pass through the server and which go straight to the origin](docs/images/panel-en.jpg)
+
+**Contents:** [What it does](#what-it-does) · [Connecting a domain](#three-ways-to-connect-a-domain) · [Domains on Cloudflare](#domains-that-stay-on-cloudflare) · [Install](#install) · [First steps](#first-steps) · [Good to know](#good-to-know) · [Troubleshooting](#troubleshooting) · [Operating it](#operating-it) · [Development](#development)
 
 ## What it does
 
@@ -38,6 +50,18 @@ One binary, one SQLite file, no other services. The panel is in Persian and Engl
 
 This is how DNS works, not a limit of Gozar: an A record is one fixed answer for the whole world. To answer differently per country, the question has to reach your DNS server, which takes a CNAME or NS record.
 
+One entry in the panel can hold many names, `example.com`, `www.example.com` and `shop.example.com` for instance. They share one quota, one set of limits and one set of statistics. Give a name its own entry to count it separately.
+
+### Domains that stay on Cloudflare
+
+The customer keeps their DNS at Cloudflare, or any other provider, and adds one record there. Your name servers are not involved.
+
+- **Subdomains**: a CNAME to the address the panel shows. Countries can be split.
+- **The bare domain**, `example.com`: an A record to your IP. Everybody arrives at your server, and visitors from other countries can at most be redirected to the origin's own hostname.
+- Set both to **DNS only** (grey cloud). With the orange cloud, Cloudflare stands between the visitors and you, and neither countries nor visitor addresses are right.
+
+A CNAME on the bare domain is accepted by Cloudflare but looked up by Cloudflare itself, so your server cannot tell where the visitor is.
+
 ## Install
 
 You need a Linux server (x86-64 or ARM64, systemd) with a public IP and these ports free and open: `80`, `443`, `8443` (TCP) and `53` (UDP and TCP).
@@ -49,7 +73,18 @@ sudo bash install.sh
 
 No access to GitHub from the server? Download `gozar-linux-amd64` and `install.sh` from the [releases](https://github.com/sadrazkh/gozar/releases) on another machine, copy both over, and run `sudo bash install.sh ./gozar-linux-amd64`.
 
-The installer prints the panel address and a password, once. To upgrade, run it again.
+The installer prints the panel address and a password, once.
+
+If a firewall is active, open the ports. With `ufw`:
+
+```bash
+sudo ufw allow 80,443,8443,53/tcp
+sudo ufw allow 53/udp
+```
+
+Many hosting providers have a second firewall in their own control panel.
+
+**Upgrade**: download `install.sh` again and run it the same way. Domains, settings and statistics stay.
 
 ## First steps
 
@@ -78,6 +113,23 @@ For NS customers, some registrars want the name servers registered as host objec
 - **One server is one point of failure.** If it goes down, so do the domains behind it, including their DNS in CNAME and NS mode. Keep backups (Settings → Backup).
 - Use it for domains whose owners have asked you to. Gozar only serves hostnames you add; it cannot be used as an open proxy or open resolver.
 
+## Troubleshooting
+
+| What you see | Where to look |
+|---|---|
+| The panel does not open | Is port `8443` open in both firewalls? Is the service running, `systemctl status gozar`? |
+| DNS is marked as wrong | Compare the customer's record with the one under *Connection*. Changes can take as long as the old record's TTL |
+| No certificate | The name has to point at your server and port `80` has to be reachable from everywhere. The SSL tab shows the reason |
+| Visitors get a 502 page | Your server cannot reach the origin. Check its address, port and HTTPS setting, and that its firewall lets your server in |
+| Someone goes the wrong way | *Routing* has a simulator: enter their IP and see what they get, and why |
+| Every country is unknown | The IP location database is missing. Download it under Settings → IP locations |
+
+Ask your DNS server yourself, as a visitor from a given network:
+
+```bash
+dig @YOUR-IP abc123.cdn.example.com +subnet=5.160.0.0/16
+```
+
 ## Operating it
 
 ```bash
@@ -89,7 +141,14 @@ sudo bash install.sh uninstall         # remove, keeps the data
 
 Everything lives in `/var/lib/gozar`. To restore a backup, stop the service, put the file there as `gozar.db` (owner `gozar`), delete `gozar.db-wal` and `gozar.db-shm`, and start it again.
 
-Ports and paths can be changed in `/etc/gozar.env`; run `gozar help` for the variables. To keep the panel off the internet, set `GOZAR_PANEL=127.0.0.1:8443` and use an SSH tunnel.
+Ports and paths can be changed in `/etc/gozar.env`, followed by `systemctl restart gozar`:
+
+| Variable | Default | |
+|---|---|---|
+| `GOZAR_HTTP`, `GOZAR_HTTPS` | `:80`, `:443` | Where visitors arrive |
+| `GOZAR_DNS` | `auto` | Port 53 on every public address; `off` disables the DNS server |
+| `GOZAR_PANEL` | `:8443` | The panel. `127.0.0.1:8443` keeps it off the internet, reach it through an SSH tunnel |
+| `GOZAR_DEBUG` | | `1` for verbose logs |
 
 ## Development
 

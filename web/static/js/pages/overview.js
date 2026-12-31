@@ -1,7 +1,7 @@
 import { h, swap, poll } from '../dom.js';
 import { icon } from '../icons.js';
 import { api } from '../api.js';
-import { t, tn, num, compact, percent, share, bytes, speed, speedParts, day, date, clock, dateTime } from '../i18n.js';
+import { t, tn, brand, num, compact, percent, share, bytes, speed, speedParts, day, date, clock, dateTime } from '../i18n.js';
 import { state, setupDone } from '../state.js';
 import { onLive, latest } from '../live.js';
 import { attention } from '../domains.js';
@@ -47,7 +47,7 @@ export function overviewPage(ctx) {
   body.load();
   poll(body.load, 60000, signal);
 
-  return h('div.page', h('header.page-head', h('div', h('h1', t('nav.overview')), h('p.dim', t('overview.sub', { name: state.me.brand_name }))),
+  return h('div.page', h('header.page-head', h('div', h('h1', t('nav.overview')), h('p.dim', t('overview.sub', { name: brand(state.me.brand_name) }))),
     h('div.page-actions', rangePicker(range, (r) => { range = r; body.load(); }), btn(t('domains.add'), { kind: 'primary', icon: 'plus', href: '#/domains/new' }))),
   setup, body.el);
 }

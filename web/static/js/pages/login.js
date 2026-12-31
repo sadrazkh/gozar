@@ -1,8 +1,8 @@
 import { h, s } from '../dom.js';
 import { icon, logo } from '../icons.js';
 import { api } from '../api.js';
-import { t, clockSec } from '../i18n.js';
-import { busy, errorText, iconBtn } from '../ui.js';
+import { t, brand, clockSec } from '../i18n.js';
+import { busy, errorText, iconBtn, note } from '../ui.js';
 
 /** A quiet still of the product: two roads, one through the gate. */
 function picture() {
@@ -22,7 +22,7 @@ function picture() {
 
 let lockedUntil = 0; // survives a language switch
 
-export function loginPage(root, { tools, onDone }) {
+export function loginPage(root, { tools, onDone, expired }) {
   const alert = h('p.form-alert', { role: 'alert', hidden: true });
   const user = h('input.input.ltr.sans', { id: 'login-user', name: 'username', type: 'text', autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false', required: true, dir: 'ltr' });
   const pass = h('input.input.ltr.sans', { id: 'login-pass', name: 'password', type: 'password', autocomplete: 'current-password', required: true, dir: 'ltr' });
@@ -64,9 +64,10 @@ export function loginPage(root, { tools, onDone }) {
 
   root.replaceChildren(h('div.login',
     h('div.login-side',
-      h('header', h('span.brand', logo(32), h('span', 'Gozar')), h('div', tools)),
+      h('header', h('span.brand', logo(32), h('span', brand())), h('div', tools)),
       h('main', h('form', { novalidate: true, onsubmit: (e) => { e.preventDefault(); if (!go.disabled) busy(go, submit); } },
         h('h1', t('login.heading')), h('p.dim', t('login.sub')),
+        expired && note('info', h('p', t('login.expired'))),
         alert,
         h('div.field', h('label.label', { for: 'login-user' }, t('login.username')), user),
         h('div.field', h('label.label', { for: 'login-pass' }, t('login.password')), h('div.with-eye', pass, eye)),

@@ -1,6 +1,7 @@
 package edge
 
 import (
+	"io"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -29,6 +30,7 @@ const statusClientGone = 499
 const (
 	maxLoggedPath = 256
 	acmePrefix    = "/.well-known/acme-challenge/"
+	maxDrain      = 256 << 10 // what net/http itself reads of an unwanted body
 )
 
 // visit is one request for a customer's domain.
@@ -214,6 +216,7 @@ func truncate(s string, n int) string {
 func (v *visit) redirect(status int, base, reason string) {
 	v.action, v.reason = engine.ActRedirect, reason
 	v.m.free = true
+	v.drain()
 	redirect(v.m, status, base+v.r.URL.RequestURI())
 }
 
@@ -236,6 +239,7 @@ func (v *visit) refuse(status int, reason string) {
 func (v *visit) fail(status int, reason string) {
 	v.reason = reason
 	v.m.free = true
+	v.drain()
 	kind := pageUnavailable
 	switch reason {
 	case engine.ReasonBlocked:
@@ -252,6 +256,38 @@ func (v *visit) fail(status int, reason string) {
 		kind = pageOrigin
 	}
 	writePage(v.m, v.r, v.set, v.route.Host, status, kind)
+}
+
+// drain takes in the body of a request that is answered without it. net/http
+// would do that too, for the sake of the connection, but nobody would count it.
+// Who announces more than maxDrain is answered at once.
+func (v *visit) drain() {
+	if v.r.ContentLength == 0 {
+		return
+	}
+	if v.upload != nil {
+		v.upload.Close() // the transport may still be at it
+	}
+	if v.r.ContentLength < maxDrain && v.r.Header.Get("Expect") == "" {
+		buf := buffers.Get()
+		defer buffers.Put(buf)
+		for left := maxDrain; left > 0; {
+			n, err := v.r.Body.Read(buf[:min(len(buf), left)])
+			v.m.count(n, 0)
+			left -= n
+			if err == io.EOF {
+				return
+			}
+			if err != nil {
+				break
+			}
+		}
+	}
+	if v.r.ProtoMajor == 1 {
+		// Makes net/http give up on the rest, and close the connection after
+		// the answer.
+		v.m.rc.SetReadDeadline(time.Now().Add(-time.Second))
+	}
 }
 
 // requestPath returns the path and query to ask the origin for, untouched.

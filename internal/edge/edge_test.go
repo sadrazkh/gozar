@@ -1459,3 +1459,72 @@ func TestVisitorsStayOnHTTPUntilThereIsACertificate(t *testing.T) {
 		t.Errorf("with a certificate: %d", a.StatusCode)
 	}
 }
+
+func TestUploadsOfRefusedRequestsAreCounted(t *testing.T) {
+	t.Parallel()
+	const size = 100_000
+	g := newRig(t, rigOptions{})
+	blocked := g.add("http://127.0.0.1:1", func(d *model.Domain) { d.Limits.BlockedCIDRs = []string{"127.0.0.0/8"} })
+	away := g.add("http://127.0.0.1:1", func(d *model.Domain) {
+		d.Name, d.DirectHost = "away.com", "direct.away.com"
+		d.Geo = model.GeoPolicy{Mode: model.GeoOnly, Countries: []string{"DE"}, EdgeAction: model.EdgeActionRedirect}
+	})
+	down := g.add("http://127.0.0.1:1", func(d *model.Domain) { d.Name = "down.com" })
+	for _, c := range []struct {
+		d      *engine.DomainState
+		status int
+	}{{blocked, 403}, {away, 307}, {down, 502}} {
+		for _, scheme := range []string{"http", "https"} {
+			for _, length := range []int64{size, -1} {
+				before := c.d.Used()
+				r, _ := http.NewRequest("POST", scheme+"://"+c.d.Name+"/", struct{ io.Reader }{strings.NewReader(strings.Repeat("x", size))})
+				r.ContentLength = length
+				if a := do(t, g.client(""), r); a.StatusCode != c.status {
+					t.Errorf("%s: %d, want %d", r.URL, a.StatusCode, c.status)
+				}
+				eventually(t, "the request ends", func() bool { return c.d.Rate().Conns == 0 })
+				if n := c.d.Used() - before; n < size || n > size+5000 {
+					t.Errorf("%s with length %d: counted %d bytes, want about %d", r.URL, length, n, size)
+				}
+			}
+		}
+	}
+}
+
+func TestLargeUploadsAreRefusedAtOnce(t *testing.T) {
+	t.Parallel()
+	g := newRig(t, rigOptions{})
+	d := g.add("http://127.0.0.1:1", func(d *model.Domain) { d.Limits.BlockedCIDRs = []string{"127.0.0.0/8"} })
+	const head = "POST / HTTP/1.1\r\nHost: example.com\r\n"
+	chunk := "4000\r\n" + strings.Repeat("x", 0x4000) + "\r\n"
+	for name, c := range map[string]struct {
+		send     string
+		min, max int64
+	}{
+		"announced":     {head + "Content-Length: 50000000\r\n\r\n", 0, 5000},
+		"not announced": {head + "Transfer-Encoding: chunked\r\n\r\n" + strings.Repeat(chunk, 40), maxDrain, maxDrain + 5000},
+		"asked first":   {head + "Expect: 100-continue\r\nContent-Length: 5000\r\n\r\n", 0, 5000},
+	} {
+		before, start := d.Used(), time.Now()
+		conn := g.dial()
+		go io.WriteString(conn, c.send)
+		br := bufio.NewReader(conn)
+		res, err := http.ReadResponse(br, nil)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		wantStatus(t, res, 403)
+		io.Copy(io.Discard, res.Body)
+		if !res.Close {
+			t.Errorf("%s: the connection stays open", name)
+		}
+		if n := d.Used() - before; n < c.min || n > c.max {
+			t.Errorf("%s: counted %d bytes, want %d to %d", name, n, c.min, c.max)
+		}
+		if took := time.Since(start); took > 3*time.Second {
+			t.Errorf("%s: answered after %v", name, took)
+		}
+		conn.Close()
+	}
+}

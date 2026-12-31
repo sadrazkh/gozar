@@ -1,7 +1,7 @@
 import { h, swap } from '../dom.js';
 import { icon } from '../icons.js';
 import { api } from '../api.js';
-import { t, tn, num, date, dateTime, relative, latin } from '../i18n.js';
+import { t, tn, brand, num, date, dateTime, relative, latin } from '../i18n.js';
 import { state, useSettings, refreshMe } from '../state.js';
 import { go, setGuard } from '../router.js';
 import { Form, fields, saveBar, plainForm } from '../form.js';
@@ -77,7 +77,7 @@ export function settingsPage(ctx) {
       const saved = await api.updateSettings(d.form.draft);
       useSettings(saved);
       state.me.brand_name = saved.brand_name;
-      for (const el of document.querySelectorAll('.brand span')) el.textContent = saved.brand_name;
+      for (const el of document.querySelectorAll('.brand span')) el.textContent = brand(saved.brand_name);
       d.form.reset(saved);
       draw();
       toast(t('save.done'));

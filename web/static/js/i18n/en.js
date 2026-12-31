@@ -21,6 +21,7 @@ export default {
   'common.actions': 'Actions',
   'common.settings': 'Settings',
 
+  'app.name': 'Gozar',
   'login.title': 'Log in',
   'login.heading': 'Log in to the panel',
   'login.sub': 'Use the server administrator’s account.',
@@ -28,6 +29,7 @@ export default {
   'login.password': 'Password',
   'login.show': 'Show password',
   'login.submit': 'Log in',
+  'login.expired': 'Your session has ended. Log in again and you’ll be back where you were.',
   'login.empty': 'Enter your username and password.',
   'login.locked': 'Too many wrong attempts. Try again in {n} {n|second|seconds}.',
   'login.locked_until': 'Too many wrong attempts. Login is locked until {time}.',

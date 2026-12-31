@@ -2,7 +2,7 @@
 import { h, swap } from './dom.js';
 import { icon, logo } from './icons.js';
 import { api, bus, isReachable } from './api.js';
-import { t, getLang, setLang, onLang, speed } from './i18n.js';
+import { t, brand, getLang, setLang, onLang, speed } from './i18n.js';
 import { toggleTheme } from './theme.js';
 import { state, loadSession } from './state.js';
 import { startRouter, route, setGuard } from './router.js';
@@ -27,6 +27,7 @@ const NAV = [['overview', '#/'], ['domains', '#/domains'], ['settings', '#/setti
 
 const app = document.getElementById('app');
 let shell = null; // null while nobody is logged in
+let expired = false; // the last session ended by itself
 let page = null; // {abort, scope, keep}
 const kept = new Map(); // what a page wants back after a language switch or a new login
 
@@ -56,9 +57,9 @@ function buildShell() {
   const search = h('button.side-search', { type: 'button', onclick: openPalette }, icon('search', { size: 16 }), h('span', t('palette.open')), h('kbd.ltr', /Mac|iP/.test(navigator.platform) ? '⌘K' : 'Ctrl K'));
   const el = h('div.app',
     h('a.skip', { href: '#main', onclick: (e) => { e.preventDefault(); main.focus(); } }, t('app.skip')),
-    h('header.topbar', h('a.brand', { href: '#/' }, logo(26), h('span', state.me.brand_name)), h('div', iconBtn('search', t('palette.open'), { onclick: openPalette }), langButton(), themeButton())),
+    h('header.topbar', h('a.brand', { href: '#/' }, logo(26), h('span', brand(state.me.brand_name))), h('div', iconBtn('search', t('palette.open'), { onclick: openPalette }), langButton(), themeButton())),
     h('aside.side',
-      h('a.brand', { href: '#/' }, logo(30), h('span', state.me.brand_name)),
+      h('a.brand', { href: '#/' }, logo(30), h('span', brand(state.me.brand_name))),
       search,
       h('nav', { 'aria-label': t('nav.label') }, links('side-nav')),
       h('a.side-live', { href: '#/' }, h('span', t('live.now')), rate, chart.el),
@@ -73,10 +74,11 @@ function buildShell() {
 async function logout() {
   kept.clear();
   await api.logout().catch(() => {});
-  signedOut();
+  signedOut(false);
 }
 
-function signedOut() {
+function signedOut(byItself) {
+  expired = byItself;
   closePage();
   shell?.abort.abort();
   shell = null;
@@ -88,7 +90,7 @@ function signedOut() {
 
 function showLogin() {
   document.title = t('login.title');
-  loginPage(app, { tools: [langButton(), themeButton()], onDone: enter });
+  loginPage(app, { tools: [langButton(), themeButton()], onDone: enter, expired });
 }
 
 // ---- pages
@@ -114,7 +116,7 @@ function showPage() {
   page = { abort, scope };
   const ctx = {
     route: r, signal: abort.signal, keep: kept.get(scope),
-    title: (text) => { document.title = `${text} · ${state.me?.brand_name ?? 'Gozar'}`; },
+    title: (text) => { document.title = `${text} · ${brand(state.me?.brand_name)}`; },
     onRoute: (fn) => { page.onRoute = fn; },
     forget: () => kept.delete(scope),
   };
@@ -163,12 +165,13 @@ async function enter() {
     app.replaceChildren(h('div.boot', failed(err, enter)));
     return;
   }
+  expired = false;
   shell = buildShell();
   showPage();
   if (!isReachable()) offline();
 }
 
-bus.addEventListener('unauthorized', () => { if (shell) signedOut(); });
+bus.addEventListener('unauthorized', () => { if (shell) signedOut(true); });
 bus.addEventListener('offline', offline);
 bus.addEventListener('online', online);
 

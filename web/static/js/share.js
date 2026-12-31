@@ -2,7 +2,7 @@
 import { h, swap, poll } from './dom.js';
 import { icon, logo } from './icons.js';
 import { api } from './api.js';
-import { t, getLang, setLang, onLang, offerLang, bytes, bytesParts, percent, date, day, relative, duration } from './i18n.js';
+import { t, brand, getLang, setLang, onLang, offerLang, bytes, bytesParts, percent, date, day, relative, duration } from './i18n.js';
 import { toggleTheme } from './theme.js';
 import { columns, table, tableToggle } from './charts.js';
 import { iconBtn, card, meter, rows, stateTag, failed, bone } from './ui.js';
@@ -23,13 +23,13 @@ function tools() {
 function frame(...body) {
   content.abort();
   content = new AbortController();
-  swap(app, h('div.share', h('header.share-top', h('span.brand', logo(28), h('span', data?.brand_name ?? '')), tools()), h('main', body),
-    data && h('footer.foot', h('span', t('share_page.foot', { name: data.brand_name })))));
+  swap(app, h('div.share', h('header.share-top', h('span.brand', logo(28), h('span', data ? brand(data.brand_name) : '')), tools()), h('main', body),
+    data && h('footer.foot', h('span', t('share_page.foot', { name: brand(data.brand_name) })))));
 }
 
 function draw() {
   const { usage, quota, state, expires_at: expires } = data;
-  document.title = `${data.domain} · ${data.brand_name}`;
+  document.title = `${data.domain} · ${brand(data.brand_name)}`;
   const used = bytesParts(usage.used), now = Date.now() / 1000;
   const total = data.series.reduce((a, p) => a + p.bytes_in + p.bytes_out, 0);
   // The middle of the day names the same day whatever the reader's time zone is.

@@ -45,7 +45,7 @@ export function sslSection(d) {
     run: async () => { d.onview(await api.deleteCert(d.id)); toast(t('cert.removed')); },
   });
   return [
-    card({ title: t('cert.title'), hint: t('cert.hint'), actions: !off && !custom && btn(t('cert.retry'), { small: true, icon: 'refresh', onclick: async () => d.onview(await api.check(d.id)) }) },
+    card({ title: t('cert.title'), hint: { auto: t('cert.hint'), custom: t('cert.custom_text') }[view.domain.tls_mode], actions: !off && !custom && btn(t('cert.retry'), { small: true, icon: 'refresh', onclick: async () => d.onview(await api.check(d.id)) }) },
       failing && note('bad', h('p', t('cert.failing'))),
       hostList(view)),
     card({ title: t('cert.mode') },

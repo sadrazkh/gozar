@@ -21,6 +21,7 @@ export default {
   'common.actions': 'عملیات',
   'common.settings': 'تنظیمات',
 
+  'app.name': 'گذر',
   'login.title': 'ورود به پنل',
   'login.heading': 'ورود به پنل',
   'login.sub': 'با حساب مدیر سرور وارد شوید.',
@@ -28,6 +29,7 @@ export default {
   'login.password': 'رمز عبور',
   'login.show': 'نمایش رمز عبور',
   'login.submit': 'ورود',
+  'login.expired': 'نشست شما تمام شده است. دوباره وارد شوید تا به همان صفحه برگردید.',
   'login.empty': 'نام کاربری و رمز عبور را وارد کنید.',
   'login.locked': 'چند بار پشت سر هم اشتباه وارد شد. {n} ثانیه‌ی دیگر دوباره امتحان کنید.',
   'login.locked_until': 'چند بار پشت سر هم اشتباه وارد شد. ورود تا ساعت {time} بسته است.',
