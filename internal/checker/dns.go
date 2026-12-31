@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -47,6 +48,18 @@ func newJob(snap *engine.Snapshot, d *engine.DomainState) job {
 		}
 	default:
 		j.want.v4, j.want.v6 = s.EdgeIPv4, s.EdgeIPv6
+	}
+	return j
+}
+
+// serverJob checks the names this server itself needs. The edge zone answers
+// with our address only if it is delegated here and port 53 is open.
+func serverJob(s *model.Settings) job {
+	j := job{id: model.ServerID, want: expectation{mode: model.ModeProxy, v4: s.EdgeIPv4, v6: s.EdgeIPv6}}
+	for _, h := range []string{s.PanelHost, s.EdgeZone} {
+		if h != "" && !slices.Contains(j.hosts, h) {
+			j.hosts = append(j.hosts, h)
+		}
 	}
 	return j
 }
@@ -106,8 +119,11 @@ func (c *Checker) ask(ctx context.Context, j job) map[string]hostResult {
 		wg.Go(func() {
 			defer func() { <-slots }()
 			check := c.askAddrs
-			if j.want.mode == model.ModeCNAME {
+			switch {
+			case j.want.mode == model.ModeCNAME:
 				check = c.askCNAME
+			case j.id == model.ServerID:
+				check = c.askOwn
 			}
 			r := check(ctx, j.want, h)
 			r.Host = h
@@ -118,6 +134,77 @@ func (c *Checker) ask(ctx context.Context, j job) map[string]hostResult {
 	}
 	wg.Wait()
 	return out
+}
+
+// askOwn is askAddrs for the server's own names. They are new, and public
+// resolvers remember for up to hours that a name did not exist. So these are
+// not asked before the name servers in charge know it.
+func (c *Checker) askOwn(ctx context.Context, want expectation, host string) hostResult {
+	if code := c.absent(ctx, host); code != "" {
+		return failed(code)
+	}
+	return c.askAddrs(ctx, want, host)
+}
+
+// absent asks the name servers in charge of host for its address, starting at
+// the registered domain and following delegations. It returns errNXDomain or
+// errNoAnswer if there is none, and "" if there is or nobody could tell.
+func (c *Checker) absent(ctx context.Context, host string) string {
+	labels := dns.SplitDomainName(host)
+	if len(labels) < 2 {
+		return ""
+	}
+	zone := dns.Fqdn(strings.Join(labels[len(labels)-2:], "."))
+	delegation, _ := c.query(ctx, zone, dns.TypeNS)
+	m := new(dns.Msg)
+	m.SetQuestion(dns.Fqdn(host), dns.TypeA)
+	for range 6 { // more delegations than any real name has
+		r := c.askThose(ctx, delegation, m)
+		switch {
+		case r == nil:
+			return ""
+		case r.Rcode == dns.RcodeNameError:
+			return errNXDomain
+		case r.Rcode != dns.RcodeSuccess || len(r.Answer) > 0:
+			return ""
+		}
+		delegation = nil
+		for _, rr := range r.Ns {
+			if _, ok := rr.(*dns.NS); ok {
+				delegation = append(delegation, rr)
+			}
+		}
+		if len(delegation) == 0 {
+			return errNoAnswer
+		}
+		if strings.EqualFold(delegation[0].Header().Name, m.Question[0].Name) {
+			return "" // delegated itself; the resolvers find out whether that works
+		}
+	}
+	return ""
+}
+
+// askThose sends m to the name servers of a delegation until one answers.
+func (c *Checker) askThose(ctx context.Context, delegation []dns.RR, m *dns.Msg) *dns.Msg {
+	for i, rr := range delegation {
+		ns, ok := rr.(*dns.NS)
+		if !ok || i >= 3 {
+			continue
+		}
+		addrs, _ := c.query(ctx, ns.Ns, dns.TypeA)
+		for _, rr := range addrs {
+			a, ok := rr.(*dns.A)
+			if !ok {
+				continue
+			}
+			client := &dns.Client{Net: "udp", Timeout: queryTimeout}
+			if r, _, err := client.ExchangeContext(ctx, m, net.JoinHostPort(a.A.String(), c.nsPort)); err == nil {
+				return r
+			}
+			break // the next name server
+		}
+	}
+	return nil
 }
 
 // askAddrs wants the edge's addresses and nothing else. IPv6 counts even when

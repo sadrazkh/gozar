@@ -34,6 +34,7 @@ type Checker struct {
 
 	// Replaced by tests.
 	servers     []string // resolvers, host:port
+	nsPort      string   // of everybody else's name servers
 	lookupIP    func(ctx context.Context, host string) ([]netip.Addr, error)
 	dial        func(ctx context.Context, addrs []netip.Addr, port int) error
 	settled     time.Duration // between checks of a domain that is fine
@@ -73,7 +74,7 @@ type job struct {
 // New returns a Checker; Run starts it.
 func New(e *engine.Engine, log *slog.Logger) *Checker {
 	c := &Checker{e: e, log: log,
-		servers: resolvers(),
+		servers: resolvers(), nsPort: "53",
 		lookupIP: func(ctx context.Context, host string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		},
@@ -136,19 +137,25 @@ func (c *Checker) reconcile() {
 	c.seen = snap
 	now := time.Now()
 	flipped := false
+	jobs := map[int64]job{}
+	if j := serverJob(&snap.Settings); len(j.hosts) > 0 {
+		jobs[j.id] = j
+	}
+	for _, d := range snap.Domains {
+		jobs[d.ID] = newJob(snap, d)
+	}
 	for id, st := range c.domains {
-		if snap.Domain(id) == nil {
+		if _, ok := jobs[id]; !ok {
 			delete(c.domains, id)
 			flipped = flipped || st.anyOK()
 		}
 	}
-	for _, d := range snap.Domains {
-		j := newJob(snap, d)
-		st := c.domains[d.ID]
+	for id, j := range jobs {
+		st := c.domains[id]
 		if st == nil || st.want != j.want {
 			flipped = flipped || (st != nil && st.anyOK())
 			st = &domain{results: map[string]hostResult{}, changedAt: now}
-			c.domains[d.ID] = st
+			c.domains[id] = st
 		} else if !slices.Equal(st.hosts, j.hosts) {
 			st.changedAt, st.next = now, time.Time{}
 			maps.DeleteFunc(st.results, func(h string, _ hostResult) bool { return !slices.Contains(j.hosts, h) })
@@ -164,11 +171,18 @@ func (c *Checker) reconcile() {
 
 func (d *domain) anyOK() bool {
 	for _, r := range d.results {
-		if r.OK {
+		if d.accepts(r) {
 			return true
 		}
 	}
 	return false
+}
+
+// accepts reports whether a host with this result can get a certificate. The
+// panel may be reached in ways only its owner knows, for example through a
+// proxy, so any address will do for the server's own names.
+func (d *domain) accepts(r hostResult) bool {
+	return r.OK || (d.id == model.ServerID && len(r.Found) > 0)
 }
 
 func (c *Checker) changed() {
@@ -221,7 +235,7 @@ func (c *Checker) checkDNS(ctx context.Context, j job) {
 			r = old
 			r.Error = failure
 		}
-		if r.OK != old.OK {
+		if r.OK != old.OK || st.accepts(r) != st.accepts(old) {
 			flipped = true
 			if known {
 				c.log.Info("the DNS of a host changed", "host", h, "points_here", r.OK, "found", r.Found, "error", r.Error)
@@ -244,12 +258,13 @@ func (c *Checker) checkDNS(ctx context.Context, j job) {
 	}
 }
 
-// HostOK reports whether the last check found host pointing here.
+// HostOK reports whether the last check found host pointing here, or for one of
+// the server's own names, pointing anywhere.
 func (c *Checker) HostOK(domainID int64, host string) bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	d := c.domains[domainID]
-	return d != nil && d.results[host].OK
+	return d != nil && d.accepts(d.results[host])
 }
 
 // DNSStatus implements ports.Checker.
@@ -280,15 +295,20 @@ func (c *Checker) DNSStatus(domainID int64) model.DNSStatus {
 func (c *Checker) CheckNow(ctx context.Context, domainID int64) (model.DNSStatus, error) {
 	c.reconcile()
 	snap := c.e.Snapshot()
-	d := snap.Domain(domainID)
-	if d == nil {
+	var j job
+	var watched []origin
+	if d := snap.Domain(domainID); d != nil {
+		j, watched = newJob(snap, d), origins(snap, d)
+	} else if domainID == model.ServerID {
+		j = serverJob(&snap.Settings)
+	} else {
 		return model.DNSStatus{}, fmt.Errorf("domain %d: %w", domainID, store.ErrNotFound)
 	}
 	ctx, cancel := context.WithTimeout(ctx, checkNowLimit)
 	defer cancel()
 	var wg sync.WaitGroup
-	wg.Go(func() { c.checkDNS(ctx, newJob(snap, d)) })
-	for _, o := range origins(snap, d) {
+	wg.Go(func() { c.checkDNS(ctx, j) })
+	for _, o := range watched {
 		wg.Go(func() {
 			// Whoever asks wants to hear about a dead origin now, not after
 			// the next round confirms it.

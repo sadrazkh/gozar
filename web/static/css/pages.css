@@ -258,14 +258,24 @@ b.direct { color: var(--direct-ink); }
 .login-side > header > div { display: flex; }
 .login-side > main { flex: 1; display: grid; place-items: center; padding-block: 40px; }
 .login form { display: grid; gap: 18px; inline-size: min(100%, 340px); }
+.login form.first { inline-size: min(100%, 400px); }
+.login form > :empty { display: none; }
+.login.wide { grid-template-columns: minmax(560px, 8fr) 5fr; }
+.login.wide .login-key { grid-template-columns: 1fr; gap: 14px; }
+.first-records { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; inline-size: min(100%, 640px); }
+.derived { display: grid; justify-items: start; gap: 6px; padding: 12px 14px; border-radius: var(--r-m); background: var(--surface-2); color: var(--ink-2); font-size: 13px; }
+.derived b { color: var(--ink); }
+.derived .btn { margin-block-start: 4px; }
+.names-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .login h1 { font-size: 26px; }
 .login h1 + p { margin-block-start: -14px; }
+.login footer code { color: var(--ink-2); }
 .login .btn.full { margin-block-start: 4px; min-block-size: 42px; }
 .login .input { min-block-size: 42px; }
 .login .with-eye .btn { block-size: 42px; }
 .form-alert { display: flex; gap: 9px; padding: 10px 13px; border-radius: var(--r-m); background: var(--bad-soft); }
 .form-alert .icon { margin-block-start: 3px; color: var(--bad); }
-.login-pic { display: grid; grid-template-rows: minmax(0, 1fr) auto; max-block-size: 100dvh; background: var(--bg); border-inline-start: 1px solid var(--line); }
+.login-pic { position: sticky; inset-block-start: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; block-size: 100dvh; background: var(--bg); border-inline-start: 1px solid var(--line); }
 .login-art { inline-size: 100%; block-size: 100%; min-block-size: 0; }
 [dir="rtl"] .login-art { transform: scaleX(-1); }
 .login-art .gate { stroke-width: 3; }
@@ -323,7 +333,7 @@ b.direct { color: var(--direct-ink); }
   .main { padding: 20px 16px 24px; }
   .foot, .banner { padding-inline: 16px; }
   .subnav { margin-inline: -16px; padding-inline: 16px; }
-  .login { grid-template-columns: minmax(0, 1fr); }
+  .login, .login.wide { grid-template-columns: minmax(0, 1fr); }
   .login-pic { display: none; }
   .login-side { padding: 16px 20px 24px; }
 }

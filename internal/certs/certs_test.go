@@ -575,13 +575,29 @@ func TestPanelIsReachableBeforeAndAfterItHasAName(t *testing.T) {
 		wait(ctx, hold)
 		return time.Now(), time.Now().Add(90 * day), nil
 	}
+	f.mu.Lock()
+	f.away["panel.test.net"] = true
+	f.mu.Unlock()
 	f.settings(func(s *model.Settings) { s.PanelHost = "panel.test.net" })
+	if c, err := handshake(f.PanelTLSConfig(), ""); err != nil || !c.Equal(byIP) {
+		t.Errorf("naming the panel cut off the browser that did it: %v", err)
+	}
+	if got := f.prod.orders(); len(got) != 0 {
+		t.Errorf("ordered %v before the name exists", got)
+	}
+	f.start()
 	c, err := handshake(f.PanelTLSConfig(), "panel.test.net")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := c.VerifyHostname("panel.test.net"); err != nil || c.Subject.CommonName != "Gozar panel" {
-		t.Errorf("before issuance: %v, %v", c.Subject, err)
+		t.Errorf("after a restart: %v, %v", c.Subject, err)
+	}
+	f.mu.Lock()
+	delete(f.away, "panel.test.net")
+	f.mu.Unlock()
+	if err := f.Sync(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 	close(hold)
 	eventually(t, "the panel has a real certificate", func() bool {

@@ -5,9 +5,10 @@ import { t, tn, brand, num, date, dateTime, relative, latin } from '../i18n.js';
 import { state, useSettings, refreshMe } from '../state.js';
 import { go, setGuard } from '../router.js';
 import { Form, fields, saveBar, plainForm } from '../form.js';
-import { btn, iconBtn, card, code, confirm, note, region, report, saveFile, tag, toast, bone, showSection } from '../ui.js';
+import { btn, iconBtn, card, confirm, note, region, report, saveFile, tag, toast, bone, showSection } from '../ui.js';
 import { countryPicker } from '../countries.js';
 import { nameServers } from '../domains.js';
+import { nameStatus, panelRecords, recordTable, zoneRecords } from '../server-names.js';
 import { leaveGuard } from './domain.js';
 
 export const SETTINGS_SECTIONS = [
@@ -125,30 +126,23 @@ function server(d) {
       h('div.pair', f.text('ns1', { label: t('f.ns1'), tech: true, placeholder: nameServers({ ...form.draft, ns1: '' })[0] ?? 'ns1.cdn.example.com', onedit: drawZone }),
         f.text('ns2', { label: t('f.ns2'), tech: true, placeholder: nameServers({ ...form.draft, ns2: '' })[1] ?? 'ns2.cdn.example.com', onedit: drawZone })),
       f.number('dns_ttl', { label: t('f.dns_ttl'), hint: t('f.dns_ttl_hint'), suffix: t('unit.seconds') })),
+    (state.settings.panel_host || state.settings.edge_zone) && card({}, nameStatus(state.settings, { signal: d.sectionSignal })),
   ];
 }
 
-/** The records the owner creates at their own registrar: two NS, and glue where the names lie inside the zone. */
+/** The records the owner creates at their own registrar. */
 function delegation(s) {
   if (!s.edge_zone.includes('.')) return h('p.hint', t('server.zone_empty'));
   const parent = s.edge_zone.split('.').slice(1).join('.');
-  const names = nameServers(s);
-  const inside = names.filter((n) => n.endsWith('.' + s.edge_zone));
-  const records = [
-    ...names.map((n) => ['NS', s.edge_zone, n]),
-    ...inside.map((n) => ['A', n, s.edge_ipv4]),
-    ...(s.edge_ipv6 ? inside.map((n) => ['AAAA', n, s.edge_ipv6]) : []),
-  ];
-  return h('div.stack-s', h('p', tn('server.zone_do', { parent: h('b.ltr', parent) })),
-    h('div.table-scroll', h('table.table.records', h('thead', h('tr', ['type', 'name', 'value'].map((k) => h('th', { scope: 'col' }, t('rec.' + k))))),
-      h('tbody', records.map(([type, name, value]) => h('tr', h('td', h('span.ltr.strong', type)), h('td', code(name, t('rec.name'))),
-        h('td', value ? code(value, t('rec.value')) : h('span.dimmer', t('server.need_ip')))))))),
-    h('p.hint', t('server.zone_note')));
+  return h('div.stack-s', h('p', tn('server.zone_do', { parent: h('b.ltr', parent) })), recordTable(zoneRecords(s)), h('p.hint', t('server.zone_note')));
 }
 
 function panel({ f, form }) {
+  const need = h('div');
+  const drawNeed = () => { const list = panelRecords(form.draft); swap(need, list.length > 0 && recordTable(list)); };
+  drawNeed();
   return card({ title: t('set.panel'), hint: t('panel.hint') },
-    f.text('panel_host', { label: t('f.panel_host'), hint: t('f.panel_host_hint'), tech: true, placeholder: 'panel.example.com' }),
+    f.text('panel_host', { label: t('f.panel_host'), hint: t('f.panel_host_hint'), tech: true, placeholder: 'panel.example.com', onedit: drawNeed }), need,
     f.text('acme_email', { label: t('f.acme_email'), hint: t('f.acme_email_hint'), tech: true, type: 'email', placeholder: 'you@example.com' }),
     f.toggle('acme_staging', { label: t('f.acme_staging'), hint: t('f.acme_staging_hint') }),
     form.draft.acme_staging && note('warn', h('p', t('panel.staging_on'))));

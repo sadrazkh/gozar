@@ -177,7 +177,7 @@ func (m *Manager) Sync(ctx context.Context) error {
 		}
 	}
 	if v.panelHost != "" {
-		issue[v.panelHost] = true
+		issue[v.panelHost] = m.o.HostOK(model.ServerID, v.panelHost)
 	}
 	for h := range issue {
 		v.auto[h] = true

@@ -259,10 +259,12 @@ func (s *Store) SaveSettings(ctx context.Context, v model.Settings) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO settings (id, data) VALUES (1, ?)
-		ON CONFLICT (id) DO UPDATE SET data = excluded.data`, string(data))
+	_, err = s.db.ExecContext(ctx, saveSettings, string(data))
 	return err
 }
+
+const saveSettings = `INSERT INTO settings (id, data) VALUES (1, ?)
+	ON CONFLICT (id) DO UPDATE SET data = excluded.data`
 
 // ---- admins and sessions
 
@@ -278,6 +280,27 @@ func (s *Store) Admin(ctx context.Context, username string) (model.Admin, error)
 func (s *Store) AdminCount(ctx context.Context) (n int, err error) {
 	err = s.db.QueryRowContext(ctx, "SELECT count(*) FROM admins").Scan(&n)
 	return n, err
+}
+
+// FirstAdmin creates the admin of a fresh server together with its settings. It
+// returns ErrConflict when there is an admin already.
+func (s *Store) FirstAdmin(ctx context.Context, username, passHash string, set model.Settings) error {
+	data, err := json.Marshal(set)
+	if err != nil {
+		return err
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		err := affected(tx.ExecContext(ctx, `INSERT INTO admins (username, pass_hash, updated_at)
+			SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM admins)`, username, passHash, time.Now().Unix()))
+		if errors.Is(err, ErrNotFound) {
+			return ErrConflict
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, saveSettings, string(data))
+		return err
+	})
 }
 
 // SetAdmin creates the admin or replaces their password, and logs out every

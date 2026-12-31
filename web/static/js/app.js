@@ -5,12 +5,13 @@ import { api, bus, isReachable } from './api.js';
 import { t, brand, getLang, setLang, onLang, speed } from './i18n.js';
 import { toggleTheme } from './theme.js';
 import { state, loadSession } from './state.js';
-import { startRouter, route, setGuard } from './router.js';
+import { startRouter, route, replace, setGuard } from './router.js';
 import { onLive, forgetLive, latest } from './live.js';
 import { liveChart } from './charts.js';
 import { iconBtn, btn, failed, announce } from './ui.js';
 import { openPalette } from './palette.js';
 import { loginPage } from './pages/login.js';
+import { setupPage } from './pages/setup.js';
 import { overviewPage } from './pages/overview.js';
 import { domainsPage } from './pages/domains.js';
 import { addPage } from './pages/add.js';
@@ -28,7 +29,8 @@ const NAV = [['overview', '#/'], ['domains', '#/domains'], ['report', '#/report'
 
 const app = document.getElementById('app');
 let shell = null; // null while nobody is logged in
-let expired = false; // the last session ended by itself
+let notice = ''; // key of what the login page has to explain
+let outside = showLogin; // the screen for those who are not logged in
 let page = null; // {abort, scope, keep}
 const kept = new Map(); // what a page wants back after a language switch or a new login
 
@@ -79,7 +81,7 @@ async function logout() {
 }
 
 function signedOut(byItself) {
-  expired = byItself;
+  notice = byItself ? 'login.expired' : '';
   closePage();
   shell?.abort.abort();
   shell = null;
@@ -90,8 +92,21 @@ function signedOut(byItself) {
 }
 
 function showLogin() {
+  outside = showLogin;
   document.title = t('login.title');
-  loginPage(app, { tools: [langButton(), themeButton()], onDone: enter, expired });
+  loginPage(app, { tools: [langButton(), themeButton()], onDone: enter, notice: notice && t(notice) });
+}
+
+function showSetup() {
+  outside = showSetup;
+  document.title = t('first.title');
+  setupPage(app, { tools: [langButton(), themeButton()], code: route().params.code, onDone: enter, onTaken: taken });
+}
+
+function taken() {
+  replace('/');
+  notice = 'login.taken';
+  showLogin();
 }
 
 // ---- pages
@@ -162,11 +177,18 @@ async function enter() {
   try {
     await loadSession();
   } catch (err) {
-    if (err.code === 'unauthorized') return showLogin();
-    app.replaceChildren(h('div.boot', failed(err, enter)));
+    try {
+      if (err.code !== 'unauthorized') throw err;
+      if (await api.setupNeeded()) showSetup();
+      else if (route().name === 'setup') taken();
+      else showLogin();
+    } catch (e) {
+      app.replaceChildren(h('div.boot', failed(e, enter)));
+    }
     return;
   }
-  expired = false;
+  notice = '';
+  if (route().name === 'setup') replace('/');
   shell = buildShell();
   showPage();
   if (!isReachable()) offline();
@@ -177,7 +199,7 @@ bus.addEventListener('offline', offline);
 bus.addEventListener('online', online);
 
 onLang(() => {
-  if (!shell) { if (!state.me) showLogin(); return; }
+  if (!shell) { if (!state.me) outside(); return; }
   const y = scrollY;
   shell.abort.abort();
   setGuard(null);
@@ -195,7 +217,8 @@ document.addEventListener('keydown', (e) => {
 const placeOf = (r) => `${r.path.split('/').slice(0, 3).join('/')}?${r.query}`;
 let lastPlace = placeOf(route());
 startRouter((r) => {
-  if (!shell) return;
+  if (r.name === 'setup' && shell) { replace('/'); r = route(); } // set up long ago
+  if (!shell) { if (r.name === 'setup') enter(); return; }
   showPage();
   if (placeOf(r) !== lastPlace) {
     scrollTo(0, 0);

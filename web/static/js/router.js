@@ -9,6 +9,7 @@ const ROUTES = [
   ['report', /^\/report$/],
   ['system', /^\/system$/],
   ['activity', /^\/activity$/],
+  ['setup', /^\/setup(?:\/(?<code>[\w-]+))?$/],
 ];
 
 export function parse(hash = location.hash) {

@@ -104,6 +104,9 @@ func (s *server) handler() http.Handler {
 func (s *server) publicRoutes(handle func(pattern string, h handler)) {
 	handle("POST /api/login", s.login)
 	handle("GET /api/public/share/{token}", s.publicShare)
+	handle("GET /api/setup", s.setupNeeded)
+	handle("POST /api/setup", s.setUp)
+	handle("POST /api/setup/code", s.checkSetupCode)
 }
 
 func (s *server) privateRoutes(handle func(pattern string, h handler)) {
@@ -139,6 +142,7 @@ func (s *server) privateRoutes(handle func(pattern string, h handler)) {
 
 	handle("GET /api/settings", s.getSettings)
 	handle("PUT /api/settings", s.putSettings)
+	handle("POST /api/settings/check", s.checkServer)
 	handle("POST /api/settings/test-notify", s.testNotify)
 	handle("GET /api/system", s.system)
 	handle("POST /api/geo/update", s.updateGeo)
@@ -303,6 +307,8 @@ var (
 	errUnauthorized   = &apiError{status: http.StatusUnauthorized, Code: "unauthorized"}
 	errBadCredentials = &apiError{status: http.StatusUnauthorized, Code: "bad_credentials"}
 	errCSRF           = &apiError{status: http.StatusForbidden, Code: "csrf"}
+	errBadSetupCode   = &apiError{status: http.StatusForbidden, Code: "bad_setup_code"}
+	errSetupDone      = &apiError{status: http.StatusConflict, Code: "setup_done"}
 )
 
 func tooMany(retry time.Duration) error {

@@ -22,7 +22,7 @@ The part most reverse proxies lack: Gozar has its own DNS server that answers **
                         └─ visitor elsewhere ──────────────────────►  origin
 ```
 
-One binary, one SQLite file, no other services. The panel is in Persian and English, light and dark, and works on a phone.
+One binary, one SQLite file, no other services. One command installs it, the rest happens in the browser. The panel is in Persian and English, light and dark, and works on a phone.
 
 ![The panel's overview: which countries pass through the server and which go straight to the origin](docs/images/panel-en.jpg)
 
@@ -70,13 +70,16 @@ A CNAME on the bare domain is accepted by Cloudflare but looked up by Cloudflare
 You need a Linux server (x86-64 or ARM64, systemd) with a public IP and these ports free and open: `80`, `443`, `8443` (TCP) and `53` (UDP and TCP).
 
 ```bash
-curl -fsSLO https://github.com/sadrazkh/gozar/releases/latest/download/install.sh
-sudo bash install.sh
+curl -fsSLO https://github.com/sadrazkh/gozar/releases/latest/download/install.sh && sudo bash install.sh
 ```
 
-No access to GitHub from the server? Download `gozar-linux-amd64` and `install.sh` from the [releases](https://github.com/sadrazkh/gozar/releases) on another machine, copy both over, and run `sudo bash install.sh ./gozar-linux-amd64`.
+It takes a few seconds and ends with a link. **Open the link in your browser**: there you choose your username and password and enter your domain, and the setup is done. The browser warns about the certificate at first, continue anyway.
 
-The installer prints the panel address and a password, once.
+![The setup page: username, password, server IP and domain](docs/images/setup-en.jpg)
+
+The link belongs to you alone, so nobody who finds the panel's address can take the server over. It works until the setup is done. If you lose it, `sudo gozar setup` prints a new one.
+
+No access to GitHub from the server? Download `gozar-linux-amd64` and `install.sh` from the [releases](https://github.com/sadrazkh/gozar/releases) on another machine, copy both over, and run `sudo bash install.sh ./gozar-linux-amd64`.
 
 If a firewall is active, open the ports. With `ufw`:
 
@@ -91,18 +94,20 @@ Many hosting providers have a second firewall in their own control panel.
 
 ## First steps
 
-1. Open `https://YOUR-IP:8443`. The browser warns about the certificate until you set a panel hostname.
-2. **Settings → Server and DNS**: enter the server's public IP. This is all the A-record method needs.
-3. For CNAME and NS, pick an **edge zone** on a domain you own, for example `cdn.example.com`, and create these records where that domain's DNS is hosted:
+1. If you entered a domain during the setup, create the records the last page shows, where that domain's DNS is hosted. With `example.com` they are:
 
-   | Name | Type | Value |
-   |---|---|---|
-   | `ns1.cdn.example.com` | A | your IP |
-   | `ns2.cdn.example.com` | A | your IP |
-   | `cdn.example.com` | NS | `ns1.cdn.example.com` |
-   | `cdn.example.com` | NS | `ns2.cdn.example.com` |
+   | Name | Type | Value | |
+   |---|---|---|---|
+   | `panel.example.com` | A | your IP | The panel's own address, with a valid certificate |
+   | `ns1.cdn.example.com` | A | your IP | The edge zone, for telling countries apart |
+   | `ns2.cdn.example.com` | A | your IP | |
+   | `cdn.example.com` | NS | `ns1.cdn.example.com` | |
+   | `cdn.example.com` | NS | `ns2.cdn.example.com` | |
 
-4. Add a domain. The panel shows exactly what the customer has to enter and checks it for you.
+   The page checks them and says when they work. You can also do this later, or change the names, under **Settings → Server and DNS** and **Panel and SSL**.
+2. Add a domain. The panel shows exactly what the customer has to enter and checks it for you.
+
+Without a domain of your own only the A-record method works, which needs nothing but the server's IP.
 
 For NS customers, some registrars want the name servers registered as host objects with their IP before they accept them.
 
@@ -138,7 +143,8 @@ dig @YOUR-IP abc123.cdn.example.com +subnet=5.160.0.0/16
 ```bash
 systemctl status gozar                 # is it running?
 journalctl -u gozar -f                 # logs
-sudo runuser -u gozar -- env GOZAR_DATA=/var/lib/gozar gozar admin    # new admin password
+sudo gozar admin                       # forgot the password? prints a new one
+sudo gozar setup                       # a new link for the first setup
 sudo bash install.sh uninstall         # remove, keeps the data
 ```
 
@@ -161,7 +167,7 @@ Go is the only requirement. The panel is plain JavaScript, there is no build ste
 go test ./...
 go build -o gozar ./cmd/gozar
 export GOZAR_DATA=./data GOZAR_HTTP=:8080 GOZAR_HTTPS=:8444 GOZAR_DNS=127.0.0.1:5353
-./gozar admin && ./gozar serve
+./gozar setup && ./gozar serve
 ```
 
 | Path | |

@@ -23,11 +23,23 @@ Errors have a stable `code` that the panel translates; the server never sends pr
 | 401 | `unauthorized` | No valid session |
 | 401 | `bad_credentials` | Wrong username or password |
 | 403 | `csrf` | `X-Gozar` header missing |
+| 403 | `bad_setup_code` | The code for the first run is wrong or was replaced by a newer one |
 | 404 | `not_found` | |
 | 409 | `conflict` | Hostname or record already exists |
+| 409 | `setup_done` | There is an admin already |
 | 422 | `validation` | `field` is the JSON path, `reason` is one of the codes in `internal/model/validate.go` |
 | 429 | `too_many_attempts` | Login locked; `Retry-After` header in seconds |
 | 500 | `internal` | Details are in the server log only |
+
+## First run
+
+A fresh server has no admin. `gozar setup` prints a link with a code; the panel sends it along with what was filled in. The code works until there is an admin, and wrong ones are throttled like wrong passwords.
+
+| Method and path | Body | Response |
+|---|---|---|
+| `GET /api/setup` | – | `{needed: bool}`. No session needed, like for the next two |
+| `POST /api/setup/code` | `{code}` | `{detected_ips: [string]}`. Only checks the code |
+| `POST /api/setup` | `{code, username, password, default_lang, edge_ipv4, panel_host, edge_zone}` | `Me` + cookie. `panel_host` and `edge_zone` may be empty, the password has at least 10 characters |
 
 ## Session
 
@@ -127,6 +139,7 @@ For `ns` the instruction records have type `NS`, name = the domain, one per name
 |---|---|---|
 | `GET /api/settings` | – | `Settings`. `notify.telegram_token` is always `""`; `telegram_token_set` tells whether there is one |
 | `PUT /api/settings` | `Settings`, complete | `Settings`. An empty `telegram_token` keeps the stored one, `"-"` deletes it |
+| `POST /api/settings/check` | – | `{dns, panel_cert}`: looks up the panel's name and the edge zone in public DNS now. `dns` is a `DNSStatus`; `panel_cert` is like `cert.hosts[]` of a `DomainView`, or `null` without a name for the panel |
 | `POST /api/settings/test-notify` | – | 204, or 422 field `notify` reason `delivery_failed` / `not_configured` |
 | `GET /api/system` | – | `System` |
 | `POST /api/geo/update` | – | `GeoInfo`, or 422 field `geo_url` reason `download_failed`. Up to 60 s |

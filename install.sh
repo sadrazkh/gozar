@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Installs or upgrades Gozar on a Linux server with systemd. Run as root.
+# Installs or upgrades Gozar on a Linux server with systemd. Run as root. It ends
+# with a link: username, password and domain are entered in the browser.
 #
 #   install.sh                     download the latest release
 #   install.sh ./gozar-linux-amd64 use a binary you copied over (no internet needed)
@@ -10,6 +11,7 @@ set -euo pipefail
 
 REPO=sadrazkh/gozar
 BIN=/usr/local/bin/gozar
+LINK=/usr/bin/gozar # some distributions keep /usr/local/bin out of sudo's path
 UNIT=/etc/systemd/system/gozar.service
 DATA=/var/lib/gozar
 ENV_FILE=/etc/gozar.env
@@ -22,6 +24,7 @@ command -v systemctl >/dev/null || die "systemd is required"
 
 if [ "${1:-}" = uninstall ]; then
 	systemctl disable --now gozar 2>/dev/null || true
+	[ "$(readlink "$LINK" || true)" != "$BIN" ] || rm -f "$LINK"
 	rm -f "$UNIT" "$BIN"
 	systemctl daemon-reload
 	say "Removed. Your data is still in $DATA; delete it yourself if you no longer need it."
@@ -78,6 +81,7 @@ fi
 id gozar >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin gozar
 install -d -m 700 -o gozar -g gozar "$DATA"
 install -m 755 "$tmp/gozar" "$BIN"
+[ -e "$LINK" ] || [ -L "$LINK" ] || ln -s "$BIN" "$LINK"
 
 cat >"$UNIT" <<'UNIT_EOF'
 [Unit]
@@ -120,12 +124,6 @@ SystemCallArchitectures=native
 WantedBy=multi-user.target
 UNIT_EOF
 
-# Shown right away: it is kept nowhere, and the start below may fail.
-if [ ! -f "$DATA/gozar.db" ]; then
-	say "Panel login, shown only this once:"
-	runuser -u gozar -- env GOZAR_DATA="$DATA" "$BIN" admin | sed 's/^/  /'
-fi
-
 systemctl daemon-reload
 systemctl enable --quiet gozar
 systemctl restart gozar
@@ -135,14 +133,31 @@ systemctl is-active --quiet gozar || {
 	die "gozar did not start, see the log above"
 }
 
-ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)
 say "$("$BIN" version) is running"
 echo
-echo "  Panel:  https://${ip:-YOUR-SERVER-IP}:8443"
-echo "  The browser warns about its certificate until you set a panel hostname."
-echo
-echo "  Open these ports in your firewall: 80/tcp 443/tcp 8443/tcp 53/udp 53/tcp"
+echo "  Open these ports in your firewall, also in the one of your hosting provider:"
+echo "  80/tcp 443/tcp 8443/tcp 53/udp 53/tcp"
 if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then
 	echo "  ufw is active here:  ufw allow 80,443,8443,53/tcp && ufw allow 53/udp"
 fi
-echo "  Forgot the password?  runuser -u gozar -- env GOZAR_DATA=$DATA gozar admin"
+echo
+if url=$("$BIN" setup 2>"$tmp/setup.err"); then
+	say "Open this link in your browser to finish:"
+	echo
+	echo "  $url"
+	echo
+	case "$url" in
+		*YOUR-SERVER-IP*) echo "  Put the address you use for SSH in place of YOUR-SERVER-IP." ;;
+	esac
+	echo "  There you choose your username and password and enter your domain."
+	echo "  The browser warns about the certificate at first. That is expected: continue anyway."
+	echo "  The link works until the setup is done. For a new one:  sudo gozar setup"
+elif grep -q 'already set up' "$tmp/setup.err"; then
+	ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)
+	port=$(port_of GOZAR_PANEL 8443)
+	echo "  Panel:  https://${ip:-YOUR-SERVER-IP}:${port:-8443}"
+	echo "  Forgot the password?  sudo gozar admin"
+else
+	cat "$tmp/setup.err" >&2
+	die "the server runs, but there is no link for the setup. Try again with: sudo gozar setup"
+fi

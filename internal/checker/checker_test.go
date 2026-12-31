@@ -26,6 +26,7 @@ type publicDNS struct {
 	addr string
 	mu   sync.Mutex
 	rrs  map[string][]string // "name TYPE" -> records; missing = NXDOMAIN, empty = no data
+	refs map[string][]string // name -> the NS records it is referred to
 	mode string              // "" | silent | servfail | truncate (over UDP)
 	n    atomic.Int64
 }
@@ -60,6 +61,13 @@ func (p *publicDNS) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
 	rrs, ok := p.rrs[strings.TrimSuffix(q.Name, ".")+" "+dns.TypeToString[q.Qtype]]
 	if !ok {
 		m.Rcode = dns.RcodeNameError
+	}
+	for _, s := range p.refs[strings.TrimSuffix(q.Name, ".")] {
+		rr, err := dns.NewRR(s)
+		if err != nil {
+			panic(err)
+		}
+		m.Rcode, m.Ns = dns.RcodeSuccess, append(m.Ns, rr)
 	}
 	for _, s := range rrs {
 		rr, err := dns.NewRR(s)
@@ -275,6 +283,7 @@ func TestRunPicksUpChangesAndReportsThem(t *testing.T) {
 	f.dns.set("", map[string][]string{
 		"example.com A": a("198.51.100.1"), "example.com AAAA": {},
 		"www.example.com A": {"www.example.com. 60 IN A 198.51.100.1"}, "www.example.com AAAA": {},
+		"cdn.test.net A": {"cdn.test.net. 60 IN A 198.51.100.1"}, "cdn.test.net AAAA": {},
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -288,6 +297,7 @@ func TestRunPicksUpChangesAndReportsThem(t *testing.T) {
 		t.Error("adding an alias lost what was known")
 	}
 	eventually(t, "a new alias is checked", func() bool { return f.HostOK(d.ID, "www.example.com") })
+	eventually(t, "the server's own zone is checked", func() bool { return f.HostOK(model.ServerID, "cdn.test.net") })
 
 	n, asked := changes.Load(), f.dns.n.Load()
 	f.Update(d.ID, func(d *model.Domain) { d.Note = "irrelevant" })
@@ -310,7 +320,8 @@ func TestUnsettledDomainsAreRecheckedSoon(t *testing.T) {
 	f := setup(t, nil)
 	f.tick, f.unsettled = time.Millisecond, 10*time.Millisecond
 	d := f.Add(nil)
-	f.dns.set("", map[string][]string{"example.com A": a("9.9.9.9"), "example.com AAAA": {}})
+	f.dns.set("", map[string][]string{"example.com A": a("9.9.9.9"), "example.com AAAA": {},
+		"cdn.test.net A": {"cdn.test.net. 60 IN A 198.51.100.1"}, "cdn.test.net AAAA": {}})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go f.Run(ctx)
@@ -322,6 +333,83 @@ func TestUnsettledDomainsAreRecheckedSoon(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if f.dns.n.Load() != n {
 		t.Error("a settled domain is still checked often")
+	}
+}
+
+func TestTheServersOwnNames(t *testing.T) {
+	f := setup(t, func(s *model.Settings) { s.PanelHost = "panel.test.net" })
+	var changes atomic.Int64
+	f.OnChange(func() { changes.Add(1) })
+	check := func() model.DNSStatus {
+		t.Helper()
+		st, err := f.CheckNow(context.Background(), model.ServerID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	st := check()
+	if st.State != "wrong" || len(st.Hosts) != 2 || st.Hosts[0].Host != "panel.test.net" || st.Hosts[0].Error != errNXDomain ||
+		st.Hosts[1].Host != "cdn.test.net" || f.HostOK(model.ServerID, "panel.test.net") || changes.Load() != 0 {
+		t.Errorf("without records: %+v", st)
+	}
+
+	f.dns.set("", map[string][]string{"panel.test.net A": {"panel.test.net. 60 IN A 9.9.9.9"}, "panel.test.net AAAA": {}})
+	if st = check(); st.Hosts[0].OK || !f.HostOK(model.ServerID, "panel.test.net") || changes.Load() != 1 {
+		t.Errorf("behind a proxy the panel can still get a certificate: %+v", st)
+	}
+	f.dns.set("", map[string][]string{"panel.test.net A": {"panel.test.net. 60 IN A 198.51.100.1"}})
+	if st = check(); !st.Hosts[0].OK || st.Hosts[1].OK {
+		t.Errorf("with the panel's record: %+v", st)
+	}
+	f.dns.set("", map[string][]string{"cdn.test.net A": {"cdn.test.net. 60 IN A 198.51.100.1"}, "cdn.test.net AAAA": {}})
+	if st = check(); st.State != "ok" || !st.Hosts[0].OK || !st.Hosts[1].OK {
+		t.Errorf("with all records: %+v", st)
+	}
+}
+
+func TestResolversAreNotAskedForANameThatDoesNotExistYet(t *testing.T) {
+	f := setup(t, func(s *model.Settings) { s.PanelHost = "panel.edge.test.net" })
+	owner := newDNS(t) // of test.net and edge.test.net
+	_, f.nsPort, _ = net.SplitHostPort(owner.addr)
+	f.dns.set("", map[string][]string{"test.net NS": {"test.net. 60 IN NS ns.registrar.net."},
+		"ns.registrar.net A": {"ns.registrar.net. 60 IN A 127.0.0.1"}})
+	check := func() (panel, zone model.DNSHost) {
+		t.Helper()
+		st, err := f.CheckNow(context.Background(), model.ServerID)
+		if err != nil || len(st.Hosts) != 2 {
+			t.Fatal(st, err)
+		}
+		return st.Hosts[0], st.Hosts[1]
+	}
+	if p, z := check(); p.Error != errNXDomain || z.Error != errNXDomain {
+		t.Errorf("before: %+v, %+v", p, z)
+	}
+	if n := f.dns.n.Load(); n != 4 {
+		t.Errorf("the resolvers got %d questions, want only those for the name servers", n)
+	}
+
+	// The glue is there but the delegation is not.
+	owner.set("", map[string][]string{"cdn.test.net A": {}})
+	if _, z := check(); z.Error != errNoAnswer {
+		t.Errorf("half done: %+v", z)
+	}
+
+	// The zone is delegated here, and the panel's name lies in one that is
+	// delegated elsewhere.
+	owner.mu.Lock()
+	owner.refs = map[string][]string{"cdn.test.net": {"cdn.test.net. 60 IN NS ns1.cdn.test.net."}}
+	owner.mu.Unlock()
+	f.dns.set("", map[string][]string{"cdn.test.net A": {"cdn.test.net. 60 IN A 198.51.100.1"}, "cdn.test.net AAAA": {}})
+	if _, z := check(); !z.OK {
+		t.Errorf("delegated: %+v", z)
+	}
+	owner.mu.Lock()
+	owner.refs["panel.edge.test.net"] = []string{"edge.test.net. 60 IN NS ns.silent.net."}
+	owner.mu.Unlock()
+	f.dns.set("", map[string][]string{"panel.edge.test.net A": {"panel.edge.test.net. 60 IN A 198.51.100.1"}, "panel.edge.test.net AAAA": {}})
+	if p, _ := check(); !p.OK {
+		t.Errorf("when nobody in charge can be reached the resolvers decide: %+v", p)
 	}
 }
 

@@ -19,10 +19,14 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
+
+	"gozar/internal/model"
+	"gozar/internal/store"
 )
 
-// TestWholeServer runs the real program: log in, add a domain, visit it, ask
-// its DNS from two countries, use up the quota and watch the traffic move.
+// TestWholeServer runs the real program: set it up, log in, add a domain, visit
+// it, ask its DNS from two countries, use up the quota and watch the traffic
+// move.
 func TestWholeServer(t *testing.T) {
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "host=%s country=%s\n", r.Host, r.Header.Get("X-Visitor-Country"))
@@ -34,20 +38,39 @@ func TestWholeServer(t *testing.T) {
 
 	cfg := config{data: t.TempDir(), http: freeAddr(t), https: freeAddr(t), dns: freeAddr(t), panel: freeAddr(t)}
 	t.Setenv("GOZAR_DATA", cfg.data)
-	if err := admin([]string{"-stdin"}, strings.NewReader("correct horse battery\n"), io.Discard); err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv("GOZAR_PANEL", cfg.panel)
+	offline(t, cfg)
 	stop := startServer(t, cfg)
 
+	// The first run, with the link that install.sh prints.
 	p := newPanel(t, cfg.panel)
-	p.call("POST", "/api/login", `{"username":"admin","password":"wrong"}`, 401)
+	var link bytes.Buffer
+	if err := setupLink(&link); err != nil {
+		t.Fatal(err)
+	}
+	code, ok := strings.CutPrefix(strings.TrimSpace(link.String()), p.base+"/#/setup/")
+	if !ok || code == "" {
+		t.Fatalf("link %q", link.String())
+	}
 	p.call("GET", "/api/domains", "", 401)
-	p.call("POST", "/api/login", `{"username":"admin","password":"correct horse battery"}`, 200)
+	p.call("POST", "/api/setup", map[string]any{"code": code, "username": "admin", "password": "correct horse battery",
+		"default_lang": "fa", "edge_ipv4": "198.51.100.1", "panel_host": "", "edge_zone": "cdn.test.net"}, 200)
+	if err := setupLink(io.Discard); err == nil {
+		t.Error("a server that is set up still gives out links")
+	}
+	p.call("POST", "/api/logout", "", 204)
+	p.call("GET", "/api/domains", "", 401)
 
-	// Settings: this machine is the edge, and one network is pinned to Iran so
-	// that no GeoIP database is needed.
+	// The command line can replace the password while the server runs.
+	if err := admin([]string{"-stdin"}, strings.NewReader("another horse battery\n"), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	p.call("POST", "/api/login", `{"username":"admin","password":"correct horse battery"}`, 401)
+	p.call("POST", "/api/login", `{"username":"admin","password":"another horse battery"}`, 200)
+
+	// Settings: one network is pinned to Iran so that no GeoIP database is needed.
 	s := p.call("GET", "/api/settings", "", 200)
-	s["edge_ipv4"], s["edge_zone"], s["allow_private_origins"] = "198.51.100.1", "cdn.test.net", true
+	s["allow_private_origins"] = true
 	s["geo_auto_update"] = false
 	s["geo_overrides"] = []any{map[string]any{"cidr": "5.160.0.0/16", "country": "IR"}, map[string]any{"cidr": "88.198.0.0/16", "country": "DE"}}
 	p.call("PUT", "/api/settings", s, 200)
@@ -104,6 +127,22 @@ func TestWholeServer(t *testing.T) {
 	p.wait()
 	if after := p.used(path); after != before || after == 0 {
 		t.Errorf("used %v before the restart, %v after", before, after)
+	}
+}
+
+// offline keeps the program from downloading the country database, which would
+// go on after the test.
+func offline(t *testing.T, cfg config) {
+	t.Helper()
+	st, err := store.Open(cfg.db())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := model.DefaultSettings()
+	s.GeoAutoUpdate = false
+	if err := st.SaveSettings(context.Background(), s); err != nil {
+		t.Fatal(err)
 	}
 }
 

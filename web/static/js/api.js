@@ -59,6 +59,10 @@ const PUT = (p, body) => request('PUT', p, { body });
 const DELETE = (p) => request('DELETE', p);
 
 export const api = {
+  setupNeeded: () => GET('/setup').then((r) => r.needed),
+  checkSetupCode: (code) => POST('/setup/code', { code }),
+  setUp: (v) => POST('/setup', v),
+
   login: (username, password) => POST('/login', { username, password }),
   logout: () => POST('/logout'),
   me: (signal) => GET('/me', signal),
@@ -91,6 +95,7 @@ export const api = {
   live: (signal) => GET('/live', signal),
   settings: (signal) => GET('/settings', signal),
   updateSettings: (v) => PUT('/settings', v),
+  checkServer: () => POST('/settings/check'),
   testNotify: () => POST('/settings/test-notify'),
   system: (signal) => GET('/system', signal),
   updateGeo: () => POST('/geo/update'),

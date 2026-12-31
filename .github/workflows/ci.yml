@@ -37,7 +37,8 @@ jobs:
       - name: Install on a real systemd machine
         run: |
           set -o pipefail
-          sudo ./install.sh ./gozar | sed 's/password: .*/password: ***/'
+          sudo ./install.sh ./gozar | sed 's|/setup/.*|/setup/***|' | tee install.log
+          grep -q '#/setup/\*\*\*' install.log
       - name: Panel, DNS and visitor ports answer
         run: |
           curl -fsSk --retry 5 --retry-connrefused https://127.0.0.1:8443/healthz
@@ -46,10 +47,38 @@ jobs:
           dig +tries=1 +time=3 @"$ip" example.com A | grep 'status: REFUSED'
           dig +tcp +tries=1 +time=3 @"$ip" example.com A | grep 'status: REFUSED'
           systemctl show gozar -p User | grep -x User=gozar
+      - name: Set up in the browser, once
+        run: |
+          link=$(sudo gozar setup)
+          code=${link##*/}
+          echo "::add-mask::$code"
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          post() { curl -sk -c jar -b jar -o "$2" -w '%{http_code}' -H 'X-Gozar: 1' -d "$3" "https://127.0.0.1:8443$1"; }
+          first="{\"code\":\"$code\",\"username\":\"tester\",\"password\":\"$password\",\"default_lang\":\"en\",\"edge_ipv4\":\"198.51.100.1\",\"panel_host\":\"\",\"edge_zone\":\"\"}"
+          test "$(post /api/setup/code out '{"code":"wrong"}')" = 403
+          test "$(post /api/setup out "$first")" = 200
+          curl -fsSk -b jar https://127.0.0.1:8443/api/me | grep '"username":"tester"'
+          test "$(post /api/setup out "$first")" = 409
       - name: Upgrade keeps the data
         run: |
+          set -o pipefail
           before=$(sudo stat -c %i /var/lib/gozar/gozar.db)
-          sudo ./install.sh ./gozar
+          sudo ./install.sh ./gozar | tee upgrade.log
+          grep -q 'Panel:  https://' upgrade.log
+          if grep '/setup/' upgrade.log; then exit 1; fi
           test "$before" = "$(sudo stat -c %i /var/lib/gozar/gozar.db)"
+      - name: A new password from the command line
+        run: |
+          set -o pipefail
+          sudo gozar admin -user tester | sed 's/password: .*/password: ***/'
+          if gozar admin; then echo 'worked without sudo'; exit 1; fi
+          if sudo find /var/lib/gozar ! -user gozar | grep .; then echo 'these belong to somebody else'; exit 1; fi
+          curl -fsSk https://127.0.0.1:8443/healthz
+      - name: Uninstall
+        run: |
+          sudo ./install.sh uninstall
+          if command -v gozar; then exit 1; fi
+          sudo test -f /var/lib/gozar/gozar.db
       - if: failure()
         run: sudo journalctl -u gozar --no-pager | tail -50

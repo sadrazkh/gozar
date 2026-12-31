@@ -294,6 +294,10 @@ type CertStatus struct {
 	LastError string `json:"last_error"`
 }
 
+// ServerID stands for this server itself where the ID of a domain is expected:
+// its own names, the panel and the edge zone, are checked like those of a domain.
+const ServerID int64 = 0
+
 // DNSStatus says whether the customer's DNS points here.
 type DNSStatus struct {
 	State     string    `json:"state"` // unknown | ok | partial | wrong | error

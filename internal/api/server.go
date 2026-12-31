@@ -157,24 +157,43 @@ func (s *server) system(c *call) error {
 		Version: s.Version, Go: runtime.Version(), OS: runtime.GOOS + "/" + runtime.GOARCH,
 		StartedAt: s.StartedAt.Unix(), Listeners: orEmpty(s.Listeners()),
 		Geo: s.Geo.Info(), Cache: s.Cache.Stats(),
-		Goroutines: runtime.NumGoroutine(), MemBytes: mem.Sys - mem.HeapReleased, DetectedIPs: []string{},
+		Goroutines: runtime.NumGoroutine(), MemBytes: mem.Sys - mem.HeapReleased, DetectedIPs: s.detectedIPs(),
 	}
 	for _, suffix := range []string{"", "-wal"} {
 		if fi, err := os.Stat(s.DBPath + suffix); err == nil { // the write-ahead log comes and goes
 			v.DBBytes += fi.Size()
 		}
 	}
-	addrs, err := net.InterfaceAddrs()
+	return c.json(http.StatusOK, v)
+}
+
+func (s *server) detectedIPs() []string {
+	ips, err := PublicIPs()
 	if err != nil {
 		s.Log.Warn("listing network interfaces failed", "err", err)
 	}
+	return orEmpty(ips)
+}
+
+// PublicIPs returns the public addresses of this machine, IPv4 first. Behind
+// NAT there are none.
+func PublicIPs() ([]string, error) {
+	addrs, err := net.InterfaceAddrs()
+	var v4, v6 []string
 	for _, a := range addrs {
-		if p, err := netip.ParsePrefix(a.String()); err == nil && model.PublicAddr(p.Addr()) &&
-			!slices.Contains(v.DetectedIPs, p.Addr().String()) {
-			v.DetectedIPs = append(v.DetectedIPs, p.Addr().String())
+		p, err := netip.ParsePrefix(a.String())
+		if err != nil || !model.PublicAddr(p.Addr()) {
+			continue
+		}
+		list := &v6
+		if p.Addr().Is4() {
+			list = &v4
+		}
+		if ip := p.Addr().String(); !slices.Contains(*list, ip) {
+			*list = append(*list, ip)
 		}
 	}
-	return c.json(http.StatusOK, v)
+	return append(v4, v6...), err
 }
 
 func (s *server) auditLog(c *call) error {

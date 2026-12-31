@@ -96,7 +96,7 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 		return fmt.Errorf("panel: %w", err)
 	}
 	if n, err := st.AdminCount(ctx); err == nil && n == 0 {
-		log.Warn("there is no admin yet, create one with: gozar admin")
+		log.Warn("not set up yet, for the link to do it run: sudo gozar setup")
 	}
 
 	// The engine flushes counters after everything that produces them stopped.

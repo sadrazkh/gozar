@@ -107,6 +107,17 @@ type fixture struct {
 // setup returns a panel with the admin "root" already logged in.
 func setup(t *testing.T, edit func(*model.Settings)) *fixture {
 	t.Helper()
+	f := fresh(t, edit)
+	if err := f.Store.SetAdmin(t.Context(), "root", passwordHash()); err != nil {
+		t.Fatal(err)
+	}
+	f.cookie = f.newSession("token-of-root")
+	return f
+}
+
+// fresh returns a panel nobody has set up yet.
+func fresh(t *testing.T, edit func(*model.Settings)) *fixture {
+	t.Helper()
 	f := &fixture{Kit: testkit.New(t, edit), clock: time.Now(), remote: "192.0.2.10:5555",
 		certs: &fakeCerts{}, checker: &fakeChecker{}, geo: &fakeGeo{}, cache: &fakeCache{}, notifier: &fakeNotifier{}, log: &bytes.Buffer{}}
 	f.s = newServer(Options{
@@ -129,10 +140,6 @@ func setup(t *testing.T, edit func(*model.Settings)) *fixture {
 	})
 	f.s.now = func() time.Time { return f.clock }
 	f.h = f.s.handler()
-	if err := f.Store.SetAdmin(t.Context(), "root", passwordHash()); err != nil {
-		t.Fatal(err)
-	}
-	f.cookie = f.newSession("token-of-root")
 	return f
 }
 
@@ -462,6 +469,12 @@ func TestResponsesHaveTheDocumentedKeys(t *testing.T) {
 	sameShape(t, "ReportRow", report["domains"].([]any)[0], row)
 	delete(report, "domains")
 	sameShape(t, "report", report, sample(t, doc, "Stats"))
+
+	var check any
+	f.do("POST", "/api/settings/check", nil).want(200).into(&check)
+	want := shorthand(t, doc, "`POST /api/settings/check` | ").(map[string]any)
+	want["dns"], want["panel_cert"] = asJSON(model.DNSStatus{}), nil
+	sameShape(t, "check", check, want)
 
 	live := get("/api/live").(map[string]any)
 	rate := shorthand(t, doc, "`GET /api/live`").(map[string]any)["domains"].(map[string]any)["ID"]

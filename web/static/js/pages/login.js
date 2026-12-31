@@ -1,7 +1,7 @@
 import { h, s } from '../dom.js';
 import { icon, logo } from '../icons.js';
 import { api } from '../api.js';
-import { t, brand, clockSec } from '../i18n.js';
+import { t, tn, brand, clockSec } from '../i18n.js';
 import { busy, errorText, iconBtn, note } from '../ui.js';
 
 /** A quiet still of the product: two roads, one through the gate. */
@@ -20,9 +20,21 @@ function picture() {
     road('drift direct', 'M0 326C160 326 170 508 330 508H520'));
 }
 
+/** What everybody sees who is not logged in. */
+export function loginFrame(root, { tools, foot, wide }, ...main) {
+  root.replaceChildren(h('div.login', { class: wide ? 'wide' : '' },
+    h('div.login-side',
+      h('header', h('span.brand', logo(32), h('span', brand())), h('div', tools)),
+      h('main', main),
+      foot && h('footer.dimmer.small', foot)),
+    h('div.login-pic', picture(), h('ul.login-key',
+      h('li.edge', h('b', t('login.edge')), h('span', t('login.edge_text'))),
+      h('li.direct', h('b', t('login.direct')), h('span', t('login.direct_text')))))));
+}
+
 let lockedUntil = 0; // survives a language switch
 
-export function loginPage(root, { tools, onDone, expired }) {
+export function loginPage(root, { tools, onDone, notice }) {
   const alert = h('p.form-alert', { role: 'alert', hidden: true });
   const user = h('input.input.ltr.sans', { id: 'login-user', name: 'username', type: 'text', autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false', required: true, dir: 'ltr' });
   const pass = h('input.input.ltr.sans', { id: 'login-pass', name: 'password', type: 'password', autocomplete: 'current-password', required: true, dir: 'ltr' });
@@ -62,20 +74,13 @@ export function loginPage(root, { tools, onDone, expired }) {
     }
   }
 
-  root.replaceChildren(h('div.login',
-    h('div.login-side',
-      h('header', h('span.brand', logo(32), h('span', brand())), h('div', tools)),
-      h('main', h('form', { novalidate: true, onsubmit: (e) => { e.preventDefault(); if (!go.disabled) busy(go, submit); } },
-        h('h1', t('login.heading')), h('p.dim', t('login.sub')),
-        expired && note('info', h('p', t('login.expired'))),
-        alert,
-        h('div.field', h('label.label', { for: 'login-user' }, t('login.username')), user),
-        h('div.field', h('label.label', { for: 'login-pass' }, t('login.password')), h('div.with-eye', pass, eye)),
-        go)),
-      h('footer.dimmer.small', t('login.foot'))),
-    h('div.login-pic', picture(), h('ul.login-key',
-      h('li.edge', h('b', t('login.edge')), h('span', t('login.edge_text'))),
-      h('li.direct', h('b', t('login.direct')), h('span', t('login.direct_text')))))));
+  loginFrame(root, { tools, foot: tn('login.foot', { cmd: h('code.ltr', 'sudo gozar admin') }) }, h('form', { novalidate: true, onsubmit: (e) => { e.preventDefault(); if (!go.disabled) busy(go, submit); } },
+    h('h1', t('login.heading')), h('p.dim', t('login.sub')),
+    notice && note('info', h('p', notice)),
+    alert,
+    h('div.field', h('label.label', { for: 'login-user' }, t('login.username')), user),
+    h('div.field', h('label.label', { for: 'login-pass' }, t('login.password')), h('div.with-eye', pass, eye)),
+    go));
   if (lockedUntil) countdown();
   else user.focus();
 }

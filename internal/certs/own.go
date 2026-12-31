@@ -104,8 +104,9 @@ func (m *Manager) parseCustom(stored []model.CustomCert) map[int64]*tls.Certific
 }
 
 // loadSelfSigned makes sure there is a certificate for reaching the panel by
-// address. Browsers remember the exception an admin made for it, so it is
-// replaced only when it does not fit any more.
+// address. Browsers remember the exception an admin made for it, and an open
+// panel loses its connection when it changes. So names that were added in the
+// panel get into it at the next start.
 func (m *Manager) loadSelfSigned(s *model.Settings) error {
 	names := []string{"localhost"}
 	for _, n := range []string{s.PanelHost, s.EdgeIPv4, s.EdgeIPv6} {
@@ -113,16 +114,17 @@ func (m *Manager) loadSelfSigned(s *model.Settings) error {
 			names = append(names, n)
 		}
 	}
+	fresh := func(c *tls.Certificate) bool { return time.Until(c.Leaf.NotAfter) > 30*24*time.Hour }
+	if c := m.self.Load(); c != nil && fresh(c) {
+		return nil
+	}
 	fits := func(c *tls.Certificate) bool {
 		for _, n := range names {
 			if c.Leaf.VerifyHostname(n) != nil {
 				return false
 			}
 		}
-		return time.Until(c.Leaf.NotAfter) > 30*24*time.Hour
-	}
-	if c := m.self.Load(); c != nil && fits(c) {
-		return nil
+		return fresh(c)
 	}
 	path := filepath.Join(m.o.Dir, "panel.pem") // key and certificate together, so they cannot disagree
 	data, err := os.ReadFile(path)
