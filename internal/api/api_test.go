@@ -456,6 +456,13 @@ func TestResponsesHaveTheDocumentedKeys(t *testing.T) {
 	overview["top"], overview["counts"] = nil, nil
 	sameShape(t, "overview", get("/api/overview?range=30d"), overview)
 
+	report := get("/api/report?from=2026-06-01&to=2026-06-02").(map[string]any)
+	row := shorthand(t, doc, "`ReportRow` =").(map[string]any)
+	row["totals"] = asJSON(model.HourPoint{})
+	sameShape(t, "ReportRow", report["domains"].([]any)[0], row)
+	delete(report, "domains")
+	sameShape(t, "report", report, sample(t, doc, "Stats"))
+
 	live := get("/api/live").(map[string]any)
 	rate := shorthand(t, doc, "`GET /api/live`").(map[string]any)["domains"].(map[string]any)["ID"]
 	sameShape(t, "live", live["domains"].(map[string]any)["1"], rate)

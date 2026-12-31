@@ -15,15 +15,16 @@ import { overviewPage } from './pages/overview.js';
 import { domainsPage } from './pages/domains.js';
 import { addPage } from './pages/add.js';
 import { domainPage } from './pages/domain.js';
+import { reportPage } from './pages/report.js';
 import { settingsPage } from './pages/settings.js';
 import { systemPage } from './pages/system.js';
 import { activityPage } from './pages/activity.js';
 
 const PAGES = {
   overview: overviewPage, domains: domainsPage, add: addPage, domain: domainPage,
-  settings: settingsPage, system: systemPage, activity: activityPage, missing: missingPage,
+  report: reportPage, settings: settingsPage, system: systemPage, activity: activityPage, missing: missingPage,
 };
-const NAV = [['overview', '#/'], ['domains', '#/domains'], ['settings', '#/settings'], ['system', '#/system'], ['activity', '#/activity']];
+const NAV = [['overview', '#/'], ['domains', '#/domains'], ['report', '#/report'], ['settings', '#/settings'], ['system', '#/system'], ['activity', '#/activity']];
 
 const app = document.getElementById('app');
 let shell = null; // null while nobody is logged in
@@ -191,15 +192,16 @@ document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK' && shell && !document.querySelector('dialog[open]')) { e.preventDefault(); openPalette(); }
 });
 
-let lastPath = route().path;
+const placeOf = (r) => `${r.path.split('/').slice(0, 3).join('/')}?${r.query}`;
+let lastPlace = placeOf(route());
 startRouter((r) => {
   if (!shell) return;
   showPage();
-  if (r.path.split('/').slice(0, 3).join('/') !== lastPath.split('/').slice(0, 3).join('/')) {
+  if (placeOf(r) !== lastPlace) {
     scrollTo(0, 0);
     shell.main.focus({ preventScroll: true });
   }
-  lastPath = r.path;
+  lastPlace = placeOf(r);
 });
 
 app.replaceChildren(h('div.boot', logo(44)));

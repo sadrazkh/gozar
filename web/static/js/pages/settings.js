@@ -5,7 +5,7 @@ import { t, tn, brand, num, date, dateTime, relative, latin } from '../i18n.js';
 import { state, useSettings, refreshMe } from '../state.js';
 import { go, setGuard } from '../router.js';
 import { Form, fields, saveBar, plainForm } from '../form.js';
-import { btn, iconBtn, card, code, confirm, note, region, report, tag, toast, bone, showSection } from '../ui.js';
+import { btn, iconBtn, card, code, confirm, note, region, report, saveFile, tag, toast, bone, showSection } from '../ui.js';
 import { countryPicker } from '../countries.js';
 import { nameServers } from '../domains.js';
 import { leaveGuard } from './domain.js';
@@ -265,9 +265,7 @@ function backup() {
       title: t('backup.title'), text: t('backup.warning'), action: t('backup.go'), kind: 'primary',
       run: async () => {
         const { name, blob } = await api.backup();
-        const url = URL.createObjectURL(blob);
-        h('a', { href: url, download: name }).click();
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        saveFile(name, blob);
       },
     }) })));
 }

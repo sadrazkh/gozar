@@ -124,6 +124,53 @@ func TestDailyStatsFollowTheLocalDay(t *testing.T) {
 	}
 }
 
+func TestReportCoversWholeLocalDays(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil) // Tehran, UTC+3:30
+	f.Add(nil)
+	f.Add(func(d *model.Domain) { d.Name = "other.com" })
+	f.Add(func(d *model.Domain) { d.Name = "idle.com" })
+	f.at("2026-06-20T10:00:00Z")
+	f.hour(1, "2026-06-09T20:00:00Z", 1)      // 23:30 on the 9th: the period before
+	f.hour(1, "2026-06-09T21:00:00Z", 10)     // 00:30 on the 10th: the first hour
+	f.hour(2, "2026-06-11T20:00:00Z", 100)    // 23:30 on the 11th: the last one
+	f.hour(2, "2026-06-11T21:00:00Z", 1000)   // the 12th
+	f.hour(1, "2026-06-07T21:00:00Z", 10000)  // the first hour of the period before
+	f.hour(1, "2026-06-07T20:00:00Z", 100000) // too old even for that
+
+	var v reportView
+	f.do("GET", "/api/report?from=2026-06-10&to=2026-06-11", nil).want(200).into(&v)
+	if len(v.Series) != 2 || v.Range != "custom" || v.From != unix(t, "2026-06-10T00:00:00+03:30") || v.To != unix(t, "2026-06-12T00:00:00+03:30") {
+		t.Fatalf("%s: %d buckets, %d to %d", v.Range, len(v.Series), v.From, v.To)
+	}
+	if v.Series[0].BytesOut != 10 || v.Series[1].BytesOut != 100 || v.Totals.BytesOut != 110 || v.Previous.BytesOut != 10001 {
+		t.Errorf("series %+v, totals %+v, previous %+v", v.Series, v.Totals, v.Previous)
+	}
+	if len(v.Domains) != 3 || v.Domains[0].Name != "other.com" || v.Domains[0].Totals.BytesOut != 100 || v.Domains[0].Totals.Requests != 1 ||
+		v.Domains[1].Name != "example.com" || v.Domains[1].Totals.BytesOut != 10 || v.Domains[2].Name != "idle.com" || v.Domains[2].Totals.Requests != 0 {
+		t.Errorf("domains %+v", v.Domains)
+	}
+	// UTC days: the 10th and the 11th, so the hour on the evening of the 9th is not among them.
+	if len(v.Countries) != 1 || v.Countries[0].Bytes != 1100 || v.Domains[0].Edge != 2 || v.Domains[1].Edge != 0 {
+		t.Errorf("countries %+v, domains %+v", v.Countries, v.Domains)
+	}
+
+	f.do("GET", "/api/report?from=2026-06-10&to=2026-06-11&domain=1", nil).want(200).into(&v)
+	if len(v.Domains) != 1 || v.Domains[0].DomainID != 1 || v.Totals.BytesOut != 10 {
+		t.Errorf("one domain: %+v, totals %+v", v.Domains, v.Totals)
+	}
+	f.do("GET", "/api/report?from=2025-06-01&to=2025-06-30", nil).want(200).into(&v)
+	if v.Previous != (model.HourPoint{}) {
+		t.Errorf("compared with days no longer on record: %+v", v.Previous)
+	}
+
+	f.do("GET", "/api/report?from=2026-06-10&to=2026-06-10&domain=9", nil).fails(404, "not_found")
+	f.do("GET", "/api/report?from=2026-06-10&to=2026-06-10&domain=x", nil).fails(404, "not_found")
+	for _, q := range []string{"", "?from=2026-06-10", "?from=2026-06-11&to=2026-06-10", "?from=2026-02-30&to=2026-03-01", "?from=2025-01-01&to=2026-06-01", "?from=0001-01-01&to=9999-12-31"} {
+		f.do("GET", "/api/report"+q, nil).fails(400, "bad_json")
+	}
+}
+
 func TestDaysWithClockChanges(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ zone, now, starts string }{

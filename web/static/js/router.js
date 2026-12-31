@@ -6,6 +6,7 @@ const ROUTES = [
   ['add', /^\/domains\/new(?:\/(?<created>\d+))?$/],
   ['domain', /^\/domains\/(?<id>\d+)(?:\/(?<section>[a-z-]+))?$/],
   ['settings', /^\/settings(?:\/(?<section>[a-z-]+))?$/],
+  ['report', /^\/report$/],
   ['system', /^\/system$/],
   ['activity', /^\/activity$/],
 ];

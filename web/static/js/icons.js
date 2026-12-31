@@ -6,6 +6,7 @@ const P = {
   // navigation
   overview: '<path d="M2.5 5.5h4c4 0 4 9 8 9h3M2.5 5.5h15M15 3l2.5 2.5L15 8M15 12l2.5 2.5L15 17"/>',
   domains: '<circle cx="10" cy="10" r="7.5"/><path d="M2.5 10h15M10 2.5c5 4.6 5 10.4 0 15M10 2.5c-5 4.6-5 10.4 0 15"/>',
+  report: '<path d="M12 2.5H5.5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V6zM12 2.5V6h3.5M7.5 14.25v-2.5M10 14.25v-5M12.5 14.25v-3.5"/>',
   settings: '<path d="M3 6h7M14.5 6H17M3 14h2.5M10 14h7"/><circle cx="12.25" cy="6" r="2.25"/><circle cx="7.75" cy="14" r="2.25"/>',
   system: '<rect x="3" y="3.5" width="14" height="5.5" rx="1.5"/><rect x="3" y="11" width="14" height="5.5" rx="1.5"/><path d="M6 6.25h.01M6 13.75h.01M9 6.25h5M9 13.75h5"/>',
   activity: '<path d="M3.5 6.5A7.5 7.5 0 1 1 2.5 10M3 2.75V6.5h3.75M10 6v4.25l3 1.75"/>',
@@ -28,6 +29,7 @@ const P = {
   bell: '<path d="M4 14.25h12l-1.5-2.5V8.5a4.5 4.5 0 0 0-9 0v3.25zM8.25 16.75h3.5"/>',
   user: '<circle cx="10" cy="6.75" r="3.25"/><path d="M3.75 17c.8-3.1 3.2-4.5 6.25-4.5s5.45 1.4 6.25 4.5"/>',
   download: '<path d="M10 3v9.5M6.25 9 10 12.75 13.75 9M3.5 16.5h13"/>',
+  print: '<path d="M6 7V3h8v4M6 14H4.5A1.5 1.5 0 0 1 3 12.5v-4A1.5 1.5 0 0 1 4.5 7h11A1.5 1.5 0 0 1 17 8.5v4a1.5 1.5 0 0 1-1.5 1.5H14M6 11.5h8V17H6z"/>',
   upload: '<path d="M10 13V3.5M6.25 7 10 3.25 13.75 7M3.5 16.5h13"/>',
   // actions
   plus: '<path d="M10 4v12M4 10h12"/>',

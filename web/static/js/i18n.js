@@ -140,6 +140,10 @@ function df(opts) {
 const at = (ts) => new Date(ts * 1000);
 
 export const date = (ts) => df({ year: 'numeric', month: 'long', day: 'numeric' }).format(at(ts));
+/** "1405/10/10": in the reader's calendar, but in digits a spreadsheet knows. */
+export const latinDate = (ts) => latin(df({ year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at(ts))
+  .filter((p) => p.type !== 'literal').sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type)).map((p) => p.value).join('/'));
+const ORDER = ['year', 'month', 'day'];
 export const day = (ts) => df({ month: 'short', day: 'numeric' }).format(at(ts));
 export const weekday = (ts) => df({ weekday: 'long' }).format(at(ts));
 export const clock = (ts) => df({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at(ts));

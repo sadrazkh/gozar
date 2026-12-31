@@ -317,7 +317,7 @@ b.direct { color: var(--direct-ink); }
   .topbar { position: sticky; z-index: 25; inset-block-start: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 16px; border-block-end: 1px solid var(--line); background: var(--surface); }
   .topbar > div { display: flex; flex: none; }
   .bottom { position: fixed; z-index: 25; inset-inline: 0; inset-block-end: 0; display: block; padding-block-end: env(safe-area-inset-bottom); border-block-start: 1px solid var(--line); background: var(--surface); }
-  .bottom-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .bottom-nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .bottom .nav-link { flex-direction: column; justify-content: center; gap: 1px; min-block-size: 58px; padding: 4px 0; border-radius: 0; font-size: 11.5px; }
   .bottom .nav-link[aria-current] { background: none; box-shadow: inset 0 2px var(--ink); }
   .main { padding: 20px 16px 24px; }
@@ -401,3 +401,29 @@ b.direct { color: var(--direct-ink); }
   .share .big b { font-size: 34px; }
   .sim-form { max-inline-size: none; }
 }
+
+/* ---- report */
+
+.report-day { display: flex; align-items: baseline; gap: 8px; }
+.report-day .date { position: relative; }
+.report-day .date-button { inline-size: 190px; }
+.report-day .calendar { position: absolute; z-index: 10; inset-block-start: calc(100% + 6px); inset-inline-start: 0; inline-size: 300px; box-shadow: 0 10px 28px rgb(0 0 0 / .16); }
+.report .table tbody tr:last-child:has(b) > * { border-block-start-color: var(--line-strong); font-weight: 600; }
+@media (max-width: 760px) {
+  .report-bar > .report-day { flex: 1 1 100%; justify-content: space-between; }
+  .report-day .calendar { inset-inline: auto 0; }
+}
+
+/* The report in the shape of a sheet of paper, whatever the size of the window. */
+.on-paper, .on-paper body { background: #fff; }
+.on-paper :is(.side, .topbar, .bottom, .page-actions, .report-bar, .card-actions, .toasts, #banner, .skip) { display: none; }
+.on-paper .app { display: block; padding: 0; }
+.on-paper .main { inline-size: 700px; padding: 0; }
+.on-paper .foot { inline-size: 700px; padding: 12px 0 0; }
+.on-paper .card { break-inside: avoid; padding: 14px 16px; }
+.on-paper .table-scroll { overflow: visible; }
+.on-paper .table.compact :is(th, td) { padding-inline: 4px; font-size: 11px; }
+.on-paper .table thead th { white-space: normal; vertical-align: bottom; }
+.on-paper .table tr { break-inside: avoid; }
+.on-paper * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+@page { margin: 14mm 12mm; }

@@ -39,7 +39,7 @@ export function overviewSection(d) {
   stats.load();
   return [
     card({ title: t('usage.title'), actions: btn(t('usage.edit'), { small: true, href: `#/domains/${d.id}/quota` }) }, usage),
-    h('div.section-bar', h('h2', t('usage.stats')), rangePicker(range, (r) => { range = r; stats.load(); })),
+    h('div.section-bar', h('h2', t('usage.stats')), h('div.page-actions', rangePicker(range, (r) => { range = r; stats.load(); }), btn(t('report.open'), { icon: 'report', href: `#/report?domain=${d.id}` }))),
     stats.el,
   ];
 }

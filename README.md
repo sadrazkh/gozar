@@ -37,8 +37,11 @@ One binary, one SQLite file, no other services. The panel is in Persian and Engl
 - **Expiry dates**, a speed limit, requests per IP, connection limits, blocked countries and networks
 - **Edge cache** for static files
 - **Statistics**: traffic, countries, status codes, live requests, and how many visitors bypassed your server
+- **Reports** for any days in the last 400, for the whole system or one domain, to print, save as PDF or open in Excel (CSV)
 - **Usage page** you can share with each customer, without an account
 - **Alerts** by webhook or Telegram
+
+![A report of the last 30 days: totals, traffic per day and every domain with its share](docs/images/report-en.jpg)
 
 ## Three ways to connect a domain
 

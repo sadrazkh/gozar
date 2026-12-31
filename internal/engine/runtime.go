@@ -11,7 +11,7 @@ import (
 
 const (
 	flushEvery  = 5 * time.Second
-	keepStats   = 400 * 24 * time.Hour
+	KeepStats   = 400 * 24 * time.Hour
 	recentSize  = 200
 	liveSeconds = 120
 	acmeTimeout = 10 * time.Minute
@@ -373,7 +373,7 @@ func (e *Engine) Run(ctx context.Context) {
 				e.log.Error("traffic flush failed, will retry", "err", err)
 			}
 		case <-prune.C:
-			if err := e.Store.Prune(ctx, e.now().Add(-keepStats).Unix()); err != nil {
+			if err := e.Store.Prune(ctx, e.now().Add(-KeepStats).Unix()); err != nil {
 				e.log.Error("pruning old statistics failed", "err", err)
 			}
 		}

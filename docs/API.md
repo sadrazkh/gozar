@@ -116,7 +116,10 @@ For `ns` the instruction records have type `NS`, name = the domain, one per name
 | Method and path | Response |
 |---|---|
 | `GET /api/overview?range=` | `Stats` plus `top: [DomainTotal]` (10) and `counts: {domains, active, over_quota, expired, disabled, dns_wrong, certs_failed, origins_down}` |
+| `GET /api/report?from=2026-12-01&to=2026-12-31&domain=` | `Stats` with `range: "custom"` and daily buckets, plus `domains: [ReportRow]`, largest first. Both days are included, in local time, at most 366. `domain` is an ID and optional. Statistics are kept for 400 days; `previous` is zero when part of that period is already gone. 400 `bad_json` for dates that make no sense |
 | `GET /api/live` | `{samples: [{at, in_bps, out_bps, rps, conns}], domains: {"<id>": {in_bps, out_bps, rps, conns}}}`. Samples cover up to 120 s, oldest first. Poll every 2 s |
+
+`ReportRow` = `{domain_id, name, totals, edge, direct}`. `totals` is an `HourPoint`; `edge` and `direct` count DNS answers. Statistics of a deleted domain are deleted with it.
 
 ## Server
 

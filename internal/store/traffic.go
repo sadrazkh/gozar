@@ -112,6 +112,37 @@ func (s *Store) TopDomains(ctx context.Context, from, to int64, limit int) ([]mo
 		})
 }
 
+// DomainTraffic returns the traffic of each domain in [from, to), by domain ID.
+func (s *Store) DomainTraffic(ctx context.Context, from, to int64) (map[int64]model.HourPoint, error) {
+	out := map[int64]model.HourPoint{}
+	_, err := collect[struct{}](s.db.QueryContext(ctx, `SELECT domain_id, sum(bytes_in), sum(bytes_out), sum(requests), sum(hits), sum(hit_bytes), sum(err4), sum(err5)
+		FROM traffic_hourly WHERE hour >= ? AND hour < ? GROUP BY domain_id`, from, to))(
+		func(r *sql.Rows, _ *struct{}) error {
+			var id int64
+			var p model.HourPoint
+			err := r.Scan(&id, &p.BytesIn, &p.BytesOut, &p.Requests, &p.Hits, &p.HitBytes, &p.Err4xx, &p.Err5xx)
+			out[id] = p
+			return err
+		})
+	return out, err
+}
+
+// DomainAnswers returns the DNS answers for each domain in days [from, to), by
+// domain ID.
+func (s *Store) DomainAnswers(ctx context.Context, from, to int64) (map[int64]model.DNSPoint, error) {
+	out := map[int64]model.DNSPoint{}
+	_, err := collect[struct{}](s.db.QueryContext(ctx, `SELECT domain_id, sum(edge), sum(direct) FROM dns_answers
+		WHERE day >= ? AND day < ? GROUP BY domain_id`, from, to))(
+		func(r *sql.Rows, _ *struct{}) error {
+			var id int64
+			var p model.DNSPoint
+			err := r.Scan(&id, &p.Edge, &p.Direct)
+			out[id] = p
+			return err
+		})
+	return out, err
+}
+
 // Prune deletes statistics older than before.
 func (s *Store) Prune(ctx context.Context, before int64) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {

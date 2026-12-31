@@ -87,6 +87,7 @@ export const api = {
   deleteRecord: (id, rid) => DELETE(`/domains/${id}/records/${rid}`),
 
   overview: (range, signal) => GET(`/overview?range=${range}`, signal),
+  report: (from, to, domain, signal) => GET(`/report?from=${from}&to=${to}&domain=${domain}`, signal),
   live: (signal) => GET('/live', signal),
   settings: (signal) => GET('/settings', signal),
   updateSettings: (v) => PUT('/settings', v),

@@ -133,7 +133,7 @@ const METRICS = {
 };
 
 /** Four figures that double as tabs for the chart under them. */
-export function trafficCard(stats, { signal, view }) {
+export function trafficCard(stats, { signal, view, actions }) {
   const title = t('traffic.title');
   const { totals, previous, step } = stats;
   const rate = (p) => p.requests ? p.hits / p.requests * 100 : 0;
@@ -171,7 +171,7 @@ export function trafficCard(stats, { signal, view }) {
   const toggle = btn(t('chart.table'), { kind: 'ghost', small: true, icon: 'table', onclick: () => { view.tab = !view.tab; toggle.setAttribute('aria-pressed', String(view.tab)); draw(); } });
   toggle.setAttribute('aria-pressed', String(view.tab));
   draw();
-  return card({ title, hint: t('traffic.compare_' + stats.range), actions: toggle, cls: 'traffic-card' }, h('div.metrics', { role: 'tablist', 'aria-label': title }, tabs), holder);
+  return card({ title, hint: t('traffic.compare_' + stats.range, { n: stats.series.length }), actions: [actions, toggle], cls: 'traffic-card' }, h('div.metrics', { role: 'tablist', 'aria-label': title }, tabs), holder);
 }
 
 // ---- rankings

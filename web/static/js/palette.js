@@ -18,6 +18,7 @@ export function openPalette() {
     { icon: 'overview', text: t('nav.overview'), group: t('palette.pages'), to: '/', words: ['overview home'] },
     { icon: 'domains', text: t('nav.domains'), group: t('palette.pages'), to: '/domains', words: ['domains'] },
     { icon: 'plus', text: t('domains.add'), group: t('palette.pages'), to: '/domains/new', words: ['add new'] },
+    { icon: 'report', text: t('nav.report'), group: t('palette.pages'), to: '/report', words: ['report csv pdf'] },
     { icon: 'system', text: t('nav.system'), group: t('palette.pages'), to: '/system', words: ['system'] },
     { icon: 'activity', text: t('nav.activity'), group: t('palette.pages'), to: '/activity', words: ['activity audit'] },
     ...SETTINGS_SECTIONS.map((x) => ({ icon: x.icon, text: t('set.' + x.id), group: t('nav.settings'), to: `/settings/${x.id}`, words: [x.id, 'settings'] })),

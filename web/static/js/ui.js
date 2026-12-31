@@ -16,10 +16,10 @@ export function btn(label, { kind = 'plain', icon: ic, flip, href, onclick, type
   return el;
 }
 
-export function iconBtn(ic, label, { onclick, href, flip, id, kind = 'ghost', pressed, size = 18 } = {}) {
+export function iconBtn(ic, label, { onclick, href, flip, id, kind = 'ghost', pressed, disabled, size = 18 } = {}) {
   const attrs = { class: `btn icon-btn ${kind}`, 'aria-label': label, title: label, id };
   if (href) return h('a', { ...attrs, href }, icon(ic, { size, flip }));
-  const el = h('button', { ...attrs, type: 'button', 'aria-pressed': pressed == null ? null : String(pressed) }, icon(ic, { size, flip }));
+  const el = h('button', { ...attrs, type: 'button', disabled, 'aria-pressed': pressed == null ? null : String(pressed) }, icon(ic, { size, flip }));
   if (onclick) el.addEventListener('click', () => busy(el, onclick));
   return el;
 }
@@ -132,6 +132,13 @@ export function showSection(nav) {
 }
 
 // ---- copying
+
+/** Hands the browser a file to save. */
+export function saveFile(name, blob) {
+  const url = URL.createObjectURL(blob);
+  h('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 
 export async function copyText(text) {
   try {

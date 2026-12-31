@@ -1,5 +1,5 @@
 // Calendar arithmetic and the date picker: Jalali in Persian, Gregorian in English.
-import { h, swap, uid } from './dom.js';
+import { h, swap, uid, clamp } from './dom.js';
 import { t, isRTL, num, date, monthName, getZone } from './i18n.js';
 import { iconBtn, btn } from './ui.js';
 import { icon } from './icons.js';
@@ -63,17 +63,13 @@ function wall(ts) {
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) / 1000;
 }
 
-const today = () => dayOf(Date.now() / 1000);
+export const today = () => dayOf(Date.now() / 1000);
 
-/** Picks a day; the value is the end of that day, 0 = none. */
-export function datePicker({ id = uid('date'), value, onchange, none, describedby }) {
-  let picked = value;
+/** A button that opens a calendar. value, min and max are day numbers, extra goes next to the button. */
+export function dayField({ id, value = null, none, min = -Infinity, max = Infinity, onpick, describedby, extra }) {
   let open = false;
   let focus; // day number that has the keyboard
   const root = h('div.date');
-
-  const pick = (v) => { picked = v; open = false; draw(); onchange(v); };
-  const add = (days) => pick(endOfDay(Math.max(today(), picked ? dayOf(picked) : 0) + days));
 
   function grid() {
     const cal = calendar();
@@ -85,7 +81,6 @@ export function datePicker({ id = uid('date'), value, onchange, none, describedb
     const names = Array.from({ length: 7 }, (_, i) => new Date((start + 3 + i) * 864e5)); // day 3 was a Sunday
     const short = new Intl.DateTimeFormat(isRTL() ? 'fa-IR' : 'en-US', { weekday: isRTL() ? 'narrow' : 'short', timeZone: 'UTC' });
     const long = new Intl.DateTimeFormat(isRTL() ? 'fa-IR' : 'en-US', { weekday: 'long', timeZone: 'UTC' });
-    const chosen = picked ? dayOf(picked) : null;
     const now = today();
     const go = (n) => { focus = n; draw(); root.querySelector('[tabindex="0"]')?.focus(); };
     const month = (by) => {
@@ -100,36 +95,55 @@ export function datePicker({ id = uid('date'), value, onchange, none, describedb
     const days = Array.from({ length }, (_, i) => {
       const n = first + i;
       return h('button.day', {
-        type: 'button', disabled: n < now, tabindex: n === focus ? 0 : -1, 'aria-label': date(endOfDay(n)),
-        'aria-pressed': String(n === chosen), 'aria-current': n === now ? 'date' : null, onclick: () => pick(endOfDay(n)),
+        type: 'button', disabled: n < min || n > max, tabindex: n === focus ? 0 : -1, 'aria-label': date(endOfDay(n)),
+        'aria-pressed': String(n === value), 'aria-current': n === now ? 'date' : null,
+        onclick: () => { value = n; open = false; draw(); document.getElementById(id)?.focus(); onpick(n); },
       }, num(i + 1));
     });
     days[0].style.gridColumnStart = lead + 1;
     return h('div.calendar', {
       onkeydown: (e) => {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); open = false; draw(); document.getElementById(id).focus(); } else if (keys[e.key] && e.target.classList.contains('day')) { e.preventDefault(); go(Math.max(now, focus + keys[e.key])); }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); open = false; draw(); document.getElementById(id).focus(); } else if (keys[e.key] && e.target.classList.contains('day')) { e.preventDefault(); go(clamp(focus + keys[e.key], min, max)); }
       },
     },
     h('div.calendar-head',
-      iconBtn('chevron', t('date.prev'), { id: id + '-prev', onclick: () => month(-1), flip: true }),
+      iconBtn('chevron', t('date.prev'), { id: id + '-prev', onclick: () => month(-1), flip: true, disabled: first <= min }),
       h('b', { 'aria-live': 'polite' }, monthName(new Date(first * 864e5))),
-      iconBtn('chevron', t('date.next'), { id: id + '-next', onclick: () => month(1), flip: true })),
+      iconBtn('chevron', t('date.next'), { id: id + '-next', onclick: () => month(1), flip: true, disabled: first + length > max })),
     h('div.weekdays', { 'aria-hidden': 'true' }, names.map((d) => h('span', { title: long.format(d) }, short.format(d)))),
     h('div.days', days));
   }
 
   function draw() {
-    if (open) focus = Math.max(focus ?? (picked ? dayOf(picked) : today()), today());
+    if (open) focus = clamp(focus ?? value ?? today(), min, max);
     swap(root,
       h('div.date-row',
         h('button.input.date-button', {
           id, type: 'button', 'aria-expanded': String(open), 'aria-describedby': describedby,
           onclick: () => { open = !open; focus = undefined; draw(); if (open) root.querySelector('[tabindex="0"]')?.focus(); },
-        }, icon('calendar', { size: 16 }), h('span', { class: picked ? '' : 'dimmer' }, picked ? date(picked) : none)),
+        }, icon('calendar', { size: 16 }), h('span', { class: value === null ? 'dimmer' : '' }, value === null ? none : date(endOfDay(value)))),
+        extra),
+      open && grid());
+  }
+  draw();
+  return root;
+}
+
+/** Picks a day from today on; the value is the end of that day, 0 = none. */
+export function datePicker({ id = uid('date'), value, onchange, none, describedby }) {
+  let picked = value;
+  const root = h('div');
+  const pick = (v) => { picked = v; draw(); onchange(v); };
+  const add = (days) => pick(endOfDay(Math.max(today(), picked ? dayOf(picked) : 0) + days));
+  function draw() {
+    swap(root, dayField({
+      id, value: picked ? dayOf(picked) : null, none, min: today(), describedby, onpick: (n) => pick(endOfDay(n)),
+      extra: [
         btn(t('date.plus30'), { small: true, onclick: () => add(30) }),
         btn(t('date.plus365'), { small: true, onclick: () => add(365) }),
-        picked > 0 && btn(t('date.clear'), { small: true, kind: 'ghost', onclick: () => pick(0) })),
-      open && grid());
+        picked > 0 && btn(t('date.clear'), { small: true, kind: 'ghost', onclick: () => pick(0) }),
+      ],
+    }));
   }
   draw();
   return root;

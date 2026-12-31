@@ -1,14 +1,17 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"gozar/internal/engine"
 	"gozar/internal/model"
+	"gozar/internal/store"
 )
 
 // span is a reporting period cut into buckets. All times are unix seconds.
@@ -35,13 +38,29 @@ func newSpan(name string, now time.Time, loc *time.Location) (span, bool) {
 	if days == 0 {
 		return span{}, false
 	}
-	y, m, d := now.In(loc).Date()
+	return daySpan(name, now.In(loc).AddDate(0, 0, 1-days), days, loc), true
+}
+
+// daySpan returns days local days, starting with the date of first.
+func daySpan(name string, first time.Time, days int, loc *time.Location) span {
+	y, m, d := first.Date()
 	day := func(offset int) int64 { return dayStart(y, m, d+offset, loc).Unix() }
-	sp := span{name: name, step: 86400, end: day(1), prev: day(1 - 2*days)}
+	sp := span{name: name, step: 86400, end: day(days), prev: day(-days)}
 	for i := range days {
-		sp.starts = append(sp.starts, day(1-days+i))
+		sp.starts = append(sp.starts, day(i))
 	}
-	return sp, true
+	return sp
+}
+
+// customSpan returns the days from one date to another, both included.
+func customSpan(from, to string, loc *time.Location) (span, bool) {
+	first, err1 := time.Parse(time.DateOnly, from)
+	last, err2 := time.Parse(time.DateOnly, to)
+	days := int(last.Sub(first)/(24*time.Hour)) + 1
+	if err1 != nil || err2 != nil || first.Year() < 1970 || last.Before(first) || days > 366 {
+		return span{}, false
+	}
+	return daySpan("custom", first, days, loc), true
 }
 
 // dayStart returns the first instant of a local day. That is not midnight where
@@ -109,13 +128,22 @@ func (s *server) stats(ctx context.Context, domainID int64, sp span) (v statsVie
 	if v.Series, v.Totals, v.Previous, err = s.traffic(ctx, domainID, sp); err != nil {
 		return v, err
 	}
-	// Countries are stored per UTC day: start with the one closest to the period.
-	from := (v.From + 43200) / 86400 * 86400
-	if v.Countries, err = s.Engine.Store.Countries(ctx, domainID, from, v.To); err != nil {
+	from, to := s.utcDays(sp)
+	if v.Countries, err = s.Engine.Store.Countries(ctx, domainID, from, to); err != nil {
 		return v, err
 	}
-	v.DNS, err = s.Engine.Store.DNSAnswers(ctx, domainID, from, v.To)
+	v.DNS, err = s.Engine.Store.DNSAnswers(ctx, domainID, from, to)
 	return v, err
+}
+
+// utcDays returns the days that fit sp best: countries are stored per UTC day.
+// A period that is still running includes the current one.
+func (s *server) utcDays(sp span) (from, to int64) {
+	closest := func(t int64) int64 { return (t + 43200) / 86400 * 86400 }
+	if sp.end > s.now().Unix() {
+		return closest(sp.starts[0]), sp.end
+	}
+	return closest(sp.starts[0]), closest(sp.end)
 }
 
 // span reads the range parameter, 24h by default.
@@ -208,6 +236,62 @@ func (s *server) overview(c *call) error {
 	if v.Top, err = s.Engine.Store.TopDomains(c.ctx(), v.From, v.To, 10); err != nil {
 		return err
 	}
+	return c.json(http.StatusOK, v)
+}
+
+type reportRow struct {
+	DomainID int64           `json:"domain_id"`
+	Name     string          `json:"name"`
+	Totals   model.HourPoint `json:"totals"`
+	Edge     int64           `json:"edge"`
+	Direct   int64           `json:"direct"`
+}
+
+type reportView struct {
+	statsView
+	Domains []reportRow `json:"domains"`
+}
+
+// report covers any days still on record, for all domains or a single one.
+func (s *server) report(c *call) error {
+	q, snap := c.r.URL.Query(), s.Engine.Snapshot()
+	sp, ok := customSpan(q.Get("from"), q.Get("to"), snap.Settings.Location())
+	if !ok {
+		return errBadJSON
+	}
+	var id int64
+	if text := q.Get("domain"); text != "" {
+		id, _ = strconv.ParseInt(text, 10, 64)
+		if snap.Domain(id) == nil {
+			return store.ErrNotFound
+		}
+	}
+	v := reportView{Domains: []reportRow{}}
+	var err error
+	if v.statsView, err = s.stats(c.ctx(), id, sp); err != nil {
+		return err
+	}
+	if sp.prev < s.now().Add(-engine.KeepStats).Unix() {
+		v.Previous = model.HourPoint{} // partly deleted by now, so nothing to compare with
+	}
+	traffic, err := s.Engine.Store.DomainTraffic(c.ctx(), v.From, v.To)
+	if err != nil {
+		return err
+	}
+	from, to := s.utcDays(sp)
+	answers, err := s.Engine.Store.DomainAnswers(c.ctx(), from, to)
+	if err != nil {
+		return err
+	}
+	for _, ds := range snap.Domains {
+		if id == 0 || id == ds.ID {
+			a := answers[ds.ID]
+			v.Domains = append(v.Domains, reportRow{ds.ID, ds.Name, traffic[ds.ID], a.Edge, a.Direct})
+		}
+	}
+	slices.SortStableFunc(v.Domains, func(a, b reportRow) int {
+		return cmp.Or(cmp.Compare(b.Totals.BytesIn+b.Totals.BytesOut, a.Totals.BytesIn+a.Totals.BytesOut), strings.Compare(a.Name, b.Name))
+	})
 	return c.json(http.StatusOK, v)
 }
 

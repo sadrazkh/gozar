@@ -134,6 +134,7 @@ func (s *server) privateRoutes(handle func(pattern string, h handler)) {
 	handle("DELETE /api/domains/{id}/records/{rid}", s.deleteRecord)
 
 	handle("GET /api/overview", s.overview)
+	handle("GET /api/report", s.report)
 	handle("GET /api/live", s.live)
 
 	handle("GET /api/settings", s.getSettings)
