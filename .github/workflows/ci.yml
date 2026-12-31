@@ -28,6 +28,12 @@ jobs:
         with:
           go-version: stable
       - run: CGO_ENABLED=0 go build -o gozar ./cmd/gozar
+      # Some of GitHub's machines run a proxy of their own on port 443.
+      - name: Use another HTTPS port if 443 is taken
+        run: |
+          if ss -Hltn 'sport = :443' | grep .; then
+            echo 'GOZAR_HTTPS=:9443' | sudo tee /etc/gozar.env
+          fi
       - name: Install on a real systemd machine
         run: |
           set -o pipefail

@@ -12,6 +12,7 @@ REPO=sadrazkh/gozar
 BIN=/usr/local/bin/gozar
 UNIT=/etc/systemd/system/gozar.service
 DATA=/var/lib/gozar
+ENV_FILE=/etc/gozar.env
 
 say() { printf '\033[36m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -54,9 +55,20 @@ fi
 chmod 755 "$tmp/gozar"
 "$tmp/gozar" version >/dev/null || die "this binary does not run on this machine"
 
+# port_of NAME DEFAULT: the port that NAME in the settings file asks for. Prints
+# nothing for a value with an address (1.2.3.4:443): others may share that port.
+port_of() {
+	local v
+	v=$(sed -n "s/^[[:space:]]*$1=//p" "$ENV_FILE" 2>/dev/null | tail -n 1 | tr -d "\"' \t\r" || true)
+	case "$v" in
+		'') echo "$2" ;;
+		:*) echo "${v#:}" ;;
+	esac
+}
+
 # Somebody else on our ports would leave a half-working server.
 if ! systemctl is-active --quiet gozar && command -v ss >/dev/null; then
-	for port in 80 443 8443; do
+	for port in $(port_of GOZAR_HTTP 80) $(port_of GOZAR_HTTPS 443) $(port_of GOZAR_PANEL 8443); do
 		busy=$(ss -Hltnp "sport = :$port" || true)
 		[ -z "$busy" ] || die "port $port is already in use, stop that program first:
 $busy"
